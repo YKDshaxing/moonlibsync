@@ -25,7 +25,8 @@ fn map_zlib_error(err : @zlib.ZlibError) -> @lib.SyncError {
         | DictionaryMismatch
         | InvalidDeflate
         | ChecksumMismatch
-        | Cancelled => @lib.SyncError::InvalidDelta
+        | Cancelled
+        | @zlib.ZlibErrorKind::.. => @lib.SyncError::InvalidDelta
       }
   }
 }
@@ -39,7 +40,8 @@ fn map_flate_error(err : @flate.InflateError) -> @lib.SyncError {
         OutputLimitExceeded(..) => @lib.SyncError::LimitExceeded
         TrailingData => @lib.SyncError::TrailingData
         InvalidArgument => @lib.SyncError::InvalidOptions("deflate_argument")
-        Corrupt | Cancelled => @lib.SyncError::InvalidDelta
+        Corrupt | Cancelled | @flate.InflateErrorKind::.. =>
+          @lib.SyncError::InvalidDelta
       }
   }
 }

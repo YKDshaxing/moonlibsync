@@ -63,6 +63,44 @@ fn validate_key_id_hex(text : String, field : String) -> Unit raise CryptoError 
 }
 
 ///|
+/// Iterative (stack-safe) container depth check on a parsed JSON tree.
+fn crypto_json_exceeds_depth(root : @json.Json, max_depth : Int32) -> Bool {
+  let stack : Array[(@json.Json, Int32)] = [(root, 0)]
+  while stack.length() > 0 {
+    match stack.pop() {
+      Some((@json.Json::Object(fields), depth)) => {
+        let next = depth + 1
+        if next > max_depth {
+          return true
+        }
+        for _, child in fields {
+          match child {
+            @json.Json::Object(_) | @json.Json::Array(_) =>
+              stack.push((child, next))
+            _ => ()
+          }
+        }
+      }
+      Some((@json.Json::Array(items), depth)) => {
+        let next = depth + 1
+        if next > max_depth {
+          return true
+        }
+        for child in items {
+          match child {
+            @json.Json::Object(_) | @json.Json::Array(_) =>
+              stack.push((child, next))
+            _ => ()
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
 fn parse_strict_json_object(
   bytes : Bytes,
   max_bytes : Int32,
@@ -82,12 +120,13 @@ fn parse_strict_json_object(
   }
   let value = @json.parse(
     text,
-    max_nesting_depth=depth_limit,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
-    @json.ParseError::DepthLimitExceeded => raise LimitExceeded(depth_field)
     _ => raise InvalidFormat("json")
+  }
+  if crypto_json_exceeds_depth(value, depth_limit) {
+    raise LimitExceeded(depth_field)
   }
   guard value is @json.Json::Object(fields) else {
     raise InvalidFormat("schema")
@@ -190,7 +229,7 @@ pub fn encode_trust_keyring(keyring : TrustKeyring) -> Bytes raise CryptoError {
     keyring.min_quorum,
   )
   let out = @buffer.Buffer(capacity=256)
-  out.write_bytes(
+  out.write_bytesview(
     @utf8.encode(
       "{\"schema\":4,\"kind\":\"moonlibsync-keyring\",\"min_quorum\":\{normalized.min_quorum},\"trusted_keys_hex\":[",
     ),
@@ -200,19 +239,21 @@ pub fn encode_trust_keyring(keyring : TrustKeyring) -> Bytes raise CryptoError {
       out.write_byte(b',')
     }
     out.write_byte(b'"')
-    out.write_bytes(@utf8.encode(encode_key_hex(normalized.trusted_keys[i])))
+    out.write_bytesview(
+      @utf8.encode(encode_key_hex(normalized.trusted_keys[i])),
+    )
     out.write_byte(b'"')
   }
-  out.write_bytes(b"],\"revoked_key_ids\":[")
+  out.write_bytesview(b"],\"revoked_key_ids\":[")
   for i in 0..<normalized.revoked_key_ids.length() {
     if i > 0 {
       out.write_byte(b',')
     }
     out.write_byte(b'"')
-    out.write_bytes(@utf8.encode(normalized.revoked_key_ids[i]))
+    out.write_bytesview(@utf8.encode(normalized.revoked_key_ids[i]))
     out.write_byte(b'"')
   }
-  out.write_bytes(b"]}\n")
+  out.write_bytesview(b"]}\n")
   out.to_bytes()
 }
 
@@ -318,7 +359,7 @@ pub fn encode_signature_bundle(
 ) -> Bytes raise CryptoError {
   let valid = validate_signature_bundle(bundle)
   let out = @buffer.Buffer(capacity=512)
-  out.write_bytes(
+  out.write_bytesview(
     @utf8.encode(
       "{\"schema\":4,\"kind\":\"moonlibsync-signature-bundle\",\"payload_length\":\"\{valid.payload_length}\",\"payload_sha256\":\"\{valid.payload_sha256}\",\"signatures\":[",
     ),
@@ -328,13 +369,13 @@ pub fn encode_signature_bundle(
       out.write_byte(b',')
     }
     let sig = valid.signatures[i]
-    out.write_bytes(
+    out.write_bytesview(
       @utf8.encode(
         "{\"algorithm\":\"ed25519\",\"key_id\":\"\{sig.key_id}\",\"public_key\":\"\{sig.public_key_hex}\",\"payload_length\":\"\{sig.payload_length}\",\"payload_sha256\":\"\{sig.payload_sha256}\",\"signature\":\"\{sig.signature_hex}\"}",
       ),
     )
   }
-  out.write_bytes(b"]}\n")
+  out.write_bytesview(b"]}\n")
   out.to_bytes()
 }
 

@@ -18,7 +18,7 @@ fn collect_signature_chunks(
     if drain_each {
       let ready = hasher.take_ready()
       if ready.length() > 0 {
-        out.write_bytes(ready)
+        out.write_bytesview(ready)
       }
     }
     pos = pos + take
@@ -27,7 +27,7 @@ fn collect_signature_chunks(
     // Also exercise empty chunk update and take_ready drain before finish.
     hasher.update(b""[:])
   }
-  out.write_bytes(hasher.finish())
+  out.write_bytesview(hasher.finish())
   out.to_bytes()
 }
 
@@ -49,7 +49,7 @@ fn collect_delta_chunks(
     if drain_each {
       let ready = scanner.take_ready()
       if ready.length() > 0 {
-        out.write_bytes(ready)
+        out.write_bytesview(ready)
       }
     }
     pos = pos + take
@@ -57,7 +57,7 @@ fn collect_delta_chunks(
   if drain_each {
     scanner.feed(b""[:])
   }
-  out.write_bytes(scanner.finish())
+  out.write_bytesview(scanner.finish())
   out.to_bytes()
 }
 

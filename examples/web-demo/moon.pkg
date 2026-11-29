@@ -7,49 +7,8 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+pkgtype(kind: "foreign_library")
+
 options(
-  link: {
-    "js": {
-      "exports": [
-        "run_streaming_sync_json",
-        "create_signature_bytes",
-        "create_delta_bytes",
-        "apply_patch_bytes",
-        "sha256_hex_bytes",
-        "compress_gzip_bytes",
-        "decompress_gzip_bytes",
-        "decompress_gzip_check_json",
-        "create_dir_snapshot_json",
-        "plan_dir_snapshots_json",
-        "inspect_delta_detailed_json",
-        "inspect_artifact_json",
-        "benchmark_block_sizes_json",
-        "verify_dir_snapshots_json",
-        "filter_dir_entries_json",
-        "apply_verified_patch_json",
-        "apply_patch_or_gzip_bytes",
-        "create_signature_with_profile_bytes",
-        "create_reverse_delta_bytes",
-        "plan_dir_snapshots_with_options_json",
-        "pack_dir_bundle_archive_json",
-        "unpack_dir_bundle_archive_json",
-        "ed25519_keypair_from_seed_json",
-        "ed25519_sign_bytes_json",
-        "ed25519_verify_bytes_json",
-        "seal_bytes_json",
-        "unseal_bytes_json",
-        "plan_range_fetch_json",
-        "apply_range_fetch_json",
-        "compose_deltas_json",
-        "compress_zlib_bytes",
-        "decompress_zlib_check_json",
-        "x25519_keypair_from_secret_json",
-        "seal_envelope_json",
-        "unseal_envelope_json",
-        "create_trust_keyring_json",
-        "verify_quorum_bytes_json",
-      ],
-      "format": "esm",
-    },
-  },
+  link: { "js": { "format": "esm" } },
 )

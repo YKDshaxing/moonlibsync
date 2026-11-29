@@ -48,7 +48,8 @@ fn map_gzip_error(err : @gzip.GzipError) -> @lib.SyncError {
         | InvalidDeflate
         | ChecksumMismatch
         | LengthMismatch
-        | Cancelled => @lib.SyncError::InvalidDelta
+        | Cancelled
+        | @gzip.GzipErrorKind::.. => @lib.SyncError::InvalidDelta
       }
   }
 }

@@ -1,8 +1,10 @@
-# MoonLibSync 0.7.1 / 0.7.0 演进与验收矩阵
+# MoonLibSync 0.7.2 / 0.7.1 / 0.7.0 演进与验收矩阵
 
-> **0.7.1 增量加固说明**：`0.7.1` 在保持 `0.7.0` 全部公开 API（`.mbti` 零变更）基础上，修复了 `README*.md` CLI 示例、`examples/web-demo/demo.js` 提示命令与 `CHANGELOG.md` 描述偏差，为 Native CLI `fetch-sync` 补齐了**无条件远端 `.sig` 块级重算核验**与**至多 5 跳安全 HTTP `3xx` 重定向跟踪**（阻止 `https:// -> http://` 降级、非 HTTP scheme 及权威区 `@` 注入），并配置 `.github/workflows/release.yml` 自动提取 `CHANGELOG.md` + `SHA256SUMS.txt` 发布说明；CLI 实测扩展至 **58** 项 Native 单元测试 + **788** Windows/NTFS & **812** Linux/ext4（`0 unsupported`）集成用例。下方表格完整保留已完成发布的 `0.7.0`（`79b96b7`）实测档案。
+> **0.7.2 MoonBit `1.0.0-rc1` 升级说明（发布准备中）**：`0.7.2` 将 [toolchain.lock.json](../toolchain.lock.json) 升级至官方 **`moonc v1.0.0-rc1+3c0520448`（`2026-11-26`、`moon 0.1.20261126`）**，核对 `moonbitlang/core` `LICENSE` / `NOTICE` 逐字节一致，并完成 `1.0.0-rc1` 四项零警告适配（`compress/` `#non_exhaustive` 兜底匹配、迭代栈安全 JSON 嵌套深度校验、`Buffer::write_bytesview` 迁移与 `examples/web-demo` `pkgtype(kind: "foreign_library")` + `#export_name` 迁移），保持全 17 包 `.mbti` 零变更、根包与 `crypto/` 零 `allow-experimental-packages`、`mooncrypt@0.4.5` 等 4 项依赖锁不变；`0.7.2` 最终同 SHA CI 与 Mooncakes 注册表消费记录在发布后产生，不在此预先填写。
+>
+> **0.7.1 已完成发布档案（`published-and-consumer-verified`）**：`0.7.1`（发布源 `7fe9542a7e30a3091df03deacaa218e414f70f82`，标签 `v0.7.1`，[GitHub Release v0.7.1](https://github.com/YKDshaxing/moonlibsync/releases/tag/v0.7.1)）在保持全部公开 API 零变更的基础上补齐了 `fetch-sync` 强制 `.sig` 块级重算核验、至多 5 跳安全 HTTP `3xx` 重定向与 README/Web Studio CLI 修正；4 条同 SHA Actions（`main` [45137483075](https://github.com/YKDshaxing/moonlibsync/actions/runs/45137483075)、`v0.7.1` [45137501890](https://github.com/YKDshaxing/moonlibsync/actions/runs/45137501890)、Release [45137501819](https://github.com/YKDshaxing/moonlibsync/actions/runs/45137501819)、Pages [45137483112](https://github.com/YKDshaxing/moonlibsync/actions/runs/45137483112)）全绿，[Mooncakes `YKDshaxing/moonlibsync@0.7.1`](https://mooncakes.io/docs/YKDshaxing/moonlibsync@0.7.1)（`880,006` B、`345` 成员、SHA-256 `00429bed...`、`build_status: "success"`）与 Windows/WSL2 双平台 `--registry` 消费全部通过。
 
-状态：**`0.7.0` `published-and-consumer-verified` / `0.7.1` 发布准备中**。`0.7.0`（正式发布源 `publication_source_sha`：`79b96b783f47dcbcb31920a18521441df0258945`，分支 `main`、标签 `v0.7.0`）已完成四层红队对抗加固、同 SHA 全平台 CI、Mooncakes 上线、双平台独立新缓存消费、GitHub Release 二进制分发及 GitHub Pages Web Studio 部署。完整发布指纹与归档校验见 [0.7.0 发布验收记录](release-0.7.0.md)。
+状态：**`0.7.1` / `0.7.0` `published-and-consumer-verified` / `0.7.2`（`moonc v1.0.0-rc1+3c0520448`）发布准备中**。下方表格完整保留 `0.7.0`（`79b96b783f47dcbcb31920a18521441df0258945`，详见 [0.7.0 发布验收记录](release-0.7.0.md)）已归档的 9 项逐条基线，并与 `0.7.1` / `0.7.2` 演进一并追踪。
 
 | 验收维度 | `0.7.0` 实测状态与核验内容 | 实际证据与边界说明 |
 | --- | --- | --- |

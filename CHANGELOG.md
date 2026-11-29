@@ -4,6 +4,21 @@ All notable changes to **MoonLibSync** (`YKDshaxing/moonlibsync`) are documented
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2] - 2026-11-29
+
+### Changed & Fixed
+- **MoonBit `1.0.0-rc1+3c0520448` Toolchain Upgrade & Zero-Warning Compatibility**:
+  - Upgraded [toolchain.lock.json](toolchain.lock.json) from `0.10.22+124d61d05` (`2026-11-19`) to official **`1.0.0-rc1+3c0520448`** (`2026-11-26`, `moon 0.1.20261126`, `moonrun 0.1.20261126`) with verified SHA-256 checksums for Windows, Linux, and matching `moonbitlang/core` archives (`LICENSE` and `NOTICE` verified byte-for-byte identical to `licenses/MoonBit-core-{LICENSE,NOTICE}`).
+  - **Forward-Compatible `#non_exhaustive` Error Matching (`compress/gzip.mbt`, `compress/zlib.mbt`)**: Added explicit `@gzip.GzipErrorKind::..`, `@zlib.ZlibErrorKind::..`, and `@flate.InflateErrorKind::..` fallback arms for `1.0.0-rc1` non-exhaustive core compression error enums.
+  - **Iterative Stack-Safe JSON Container Depth Enforcement (`manifest.mbt`, `dir_sync.mbt`, `crypto/ed25519.mbt`, `crypto/keyring.mbt`, `examples/web-demo/main.mbt`)**: Adapted to `1.0.0-rc1` `@json.parse` removing `max_nesting_depth=` enforcement (switching to heap stack-safe parsing) and marking `@json.ParseError` abstract; replaced deprecated `max_nesting_depth=` / `@json.ParseError::DepthLimitExceeded` matches with explicit iterative (zero-recursion) container depth checks preserving exact `manifest_depth`, `signature_json_depth`, and keyring/bundle depth limits.
+  - **Zero-Warning Deprecation Migrations across All 4 Targets (`native`, `wasm-gc`, `wasm`, `js`)**:
+    - Migrated all `@buffer.Buffer::write_bytes` calls to `@buffer.Buffer::write_bytesview` across core, `compress`, `crypto`, `cmd/moonlibsync`, and test suites (57 call sites across 14 files).
+    - Migrated [examples/web-demo/moon.pkg](examples/web-demo/moon.pkg) and [examples/web-demo/main.mbt](examples/web-demo/main.mbt) from deprecated `link.js.exports` to `pkgtype(kind: "foreign_library")` + `#export_name(...)` attributes across all 37 JS ESM exports.
+- **Compatibility & Evidence Integrity**:
+  - Zero public API (`.mbti`) changes across all 17 packages; zero new third-party dependencies (`mooncrypt@0.4.5` closure unchanged); root package and `crypto/` maintain zero `allow-experimental-packages`.
+  - Protected `_build/release-0.7.1` as read-only historical evidence in `scripts/release_check.py` and `tests/release/test_version.py`, and wired `scripts/cli_v070_cases.py` to track `release_version.VERSION` dynamically.
+- **Verification**: **252** core + **13** compress + **20** crypto tests × 3 targets (`--deny-warn`), **58** Native CLI unit tests, **788** Windows/NTFS CLI integration cases (**812** on Linux/ext4 with `0 unsupported`), `WEB_DEMO_OK exports=37`, and `JS_SDK_OK` on `moonc v1.0.0-rc1+3c0520448`.
+
 ## [0.7.1] - 2026-11-23
 
 ### Security & Hardening

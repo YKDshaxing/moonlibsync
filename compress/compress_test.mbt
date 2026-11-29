@@ -227,7 +227,9 @@ test "gzip encoder step finish=true preserves all bytes on large chunks >16 KiB 
       while pos < data.length() {
         let step = enc.step(data[pos:], out_buf, finish=true)
         if step.produced > 0 {
-          compressed.write_bytes(Bytes::from_array(out_buf[0:step.produced]))
+          compressed.write_bytesview(
+            Bytes::from_array(out_buf[0:step.produced]),
+          )
         }
         pos = pos + step.consumed
         if step.status is Done {
@@ -245,7 +247,9 @@ test "gzip encoder step finish=true preserves all bytes on large chunks >16 KiB 
       while !finished {
         let step = enc.step(b""[:], out_buf, finish=true)
         if step.produced > 0 {
-          compressed.write_bytes(Bytes::from_array(out_buf[0:step.produced]))
+          compressed.write_bytesview(
+            Bytes::from_array(out_buf[0:step.produced]),
+          )
         }
         if step.status is Done {
           finished = true

@@ -34,6 +34,7 @@ class VersionWiring(unittest.TestCase):
             '_build/release-0.6.0','_build/release-0.6.0/nested',
             '_build/release-0.6.1','_build/release-0.6.1/nested',
             '_build/release-0.7.0','_build/release-0.7.0/nested',
+            '_build/release-0.7.1','_build/release-0.7.1/nested',
         ]:
             env=dict(os.environ,MOONLIBSYNC_RELEASE_DIR=relative)
             result=subprocess.run([sys.executable,'-c',"import sys;sys.path.insert(0,'scripts');import release_check"],cwd=root,env=env,capture_output=True,text=True)

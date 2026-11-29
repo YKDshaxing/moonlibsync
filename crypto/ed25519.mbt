@@ -222,10 +222,10 @@ fn build_signing_message(
   payload_sha256 : String,
 ) -> Bytes {
   let out = @buffer.Buffer(capacity=104)
-  out.write_bytes(b"moonlibsync-ed25519-v1\x00")
-  out.write_bytes(@utf8.encode(payload_length.to_string()))
+  out.write_bytesview(b"moonlibsync-ed25519-v1\x00")
+  out.write_bytesview(@utf8.encode(payload_length.to_string()))
   out.write_byte(b':')
-  out.write_bytes(@utf8.encode(payload_sha256))
+  out.write_bytesview(@utf8.encode(payload_sha256))
   out.to_bytes()
 }
 
@@ -431,13 +431,13 @@ pub fn parse_publisher_signature(
   }
   let value = @json.parse(
     text,
-    max_nesting_depth=2,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
-    @json.ParseError::DepthLimitExceeded =>
-      raise LimitExceeded("signature_json_depth")
     _ => raise InvalidFormat("json")
+  }
+  if crypto_json_exceeds_depth(value, 2) {
+    raise LimitExceeded("signature_json_depth")
   }
   guard value is @json.Json::Object(fields) else {
     raise InvalidFormat("schema")

@@ -109,6 +109,45 @@ fn manifest_decimal(text : String) -> Int64 raise ManifestError {
 }
 
 ///|
+/// Iterative (stack-safe) container depth check on a parsed JSON tree.
+/// Root object/array has depth 1; nested containers increment depth by 1.
+fn manifest_json_exceeds_depth(root : @json.Json, max_depth : Int32) -> Bool {
+  let stack : Array[(@json.Json, Int32)] = [(root, 0)]
+  while stack.length() > 0 {
+    match stack.pop() {
+      Some((@json.Json::Object(fields), depth)) => {
+        let next = depth + 1
+        if next > max_depth {
+          return true
+        }
+        for _, child in fields {
+          match child {
+            @json.Json::Object(_) | @json.Json::Array(_) =>
+              stack.push((child, next))
+            _ => ()
+          }
+        }
+      }
+      Some((@json.Json::Array(items), depth)) => {
+        let next = depth + 1
+        if next > max_depth {
+          return true
+        }
+        for child in items {
+          match child {
+            @json.Json::Object(_) | @json.Json::Array(_) =>
+              stack.push((child, next))
+            _ => ()
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
 /// Count object fields after JSON construction, not before each allocation.
 /// Before this traversal, tree allocation is bounded by 64KiB and depth 2.
 fn manifest_field_count(value : @json.Json) -> Int32 raise ManifestError {
@@ -156,13 +195,13 @@ fn manifest_tree(
   }
   let value = @json.parse(
     text,
-    max_nesting_depth=2,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
-    @json.ParseError::DepthLimitExceeded =>
-      raise ManifestError::ResourceLimit("manifest_depth")
     _ => raise ManifestError::InvalidJson
+  }
+  if manifest_json_exceeds_depth(value, 2) {
+    raise ManifestError::ResourceLimit("manifest_depth")
   }
   let _ = manifest_field_count(value)
   value

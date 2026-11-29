@@ -35,10 +35,10 @@ test "streaming delta scanner matches all sixteen upstream fixtures" {
       let rem = new_bytes.length() - pos
       let take = if rem < 3 { rem } else { 3 }
       scanner.feed(new_bytes[pos:pos + take])
-      buf.write_bytes(scanner.take_ready())
+      buf.write_bytesview(scanner.take_ready())
       pos = pos + take
     }
-    buf.write_bytes(scanner.finish())
+    buf.write_bytesview(scanner.finish())
     let streamed = buf.to_bytes()
     assert_eq(streamed, prepared.delta(new_bytes, d))
     assert_eq(patch(old, streamed, d), new_bytes)

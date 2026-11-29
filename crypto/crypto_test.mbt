@@ -697,10 +697,10 @@ test "streaming SealEncoder and SealDecoder match one-shot across arbitrary spli
       let take = if rem < step { rem } else { step }
       enc.update(plain[pos:pos + take])
       enc.update(b""[:])
-      out.write_bytes(enc.take_ready())
+      out.write_bytesview(enc.take_ready())
       pos = pos + take
     }
-    out.write_bytes(enc.finish())
+    out.write_bytesview(enc.finish())
     assert_eq(out.to_bytes(), oneshot)
   }
 
@@ -713,7 +713,7 @@ test "streaming SealEncoder and SealDecoder match one-shot across arbitrary spli
       let rem = oneshot.length() - pos
       let take = if rem < step { rem } else { step }
       dec.feed(oneshot[pos:pos + take])
-      out.write_bytes(dec.take_ready())
+      out.write_bytesview(dec.take_ready())
       pos = pos + take
     }
     let hdr = dec.finish()

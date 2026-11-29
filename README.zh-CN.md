@@ -13,7 +13,7 @@
   <a href="https://github.com/YKDshaxing/moonlibsync/actions/workflows/ci.yml"><img src="https://github.com/YKDshaxing/moonlibsync/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://ykdshaxing.github.io/moonlibsync/"><img src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0f766e" alt="在线 Web Demo"></a>
   <a href="https://mooncakes.io/docs/YKDshaxing/moonlibsync"><img src="https://img.shields.io/badge/mooncakes-YKDshaxing%2Fmoonlibsync-7c3aed" alt="Mooncakes"></a>
-  <a href="https://github.com/YKDshaxing/moonlibsync/releases"><img src="https://img.shields.io/badge/version-0.7.1-0ea5e9" alt="Version 0.7.1"></a>
+  <a href="https://github.com/YKDshaxing/moonlibsync/releases"><img src="https://img.shields.io/badge/version-0.7.2-0ea5e9" alt="Version 0.7.2"></a>
   <img src="https://img.shields.io/badge/targets-Native%20%7C%20JS%20%7C%20Wasm--GC-10b981" alt="Targets">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPL--2.1--or--later-orange" alt="License"></a>
 </p>
@@ -40,7 +40,7 @@
 | **格式外完整性清单** | `create/parse/encode_basis_info`、`create/parse/encode_update_manifest`、`verified_patch` | 严格有界 JSON（schema 1），使用 SHA-256 绑定 `OLD` / `SIG` / `DELTA` / `RESULT`，校验通过后才返回或提交输出 |
 | **更新负载规划** | `plan_update`、`create/parse/encode_transfer_manifest`、`apply_update` | schema 2 自动在 `Delta` 与 `Full` 间择优（仅在实际 delta 严格更小且满足 `min_savings_bytes` 时选 `Delta`） |
 | **Native 单文件 CLI** | `cmd/moonlibsync`（35 条子命令） | 全链路 `--streaming` 64 KiB 管线、`fetch-sync`/`range-plan`（HTTP `Range`）、`compose-delta`、`--jobs N`、`--meta-out`/`--meta`、`--format gzip|zlib|deflate`、`x25519-keygen`、`keyring-init`/`sign-combine`/`verify-quorum`、`seal --recipient`、`--verify-bundle`、`completions` 与原子提交 |
-| **零依赖 JS/TS SDK 与 Web 工作台** | `js/`（`@ykdshaxing/moonlibsync@0.7.1`）与 `examples/web-demo/` | 零运行依赖 Node.js + 浏览器通用 ES Module（37 项核心导出 / 33 项类型方法，零 `any` `.d.ts`）；5 标签页 Web Worker 静态工作台（HTTP `Range` 增量拉取、Delta 链合成压扁、Literal Hex 透视热力图、`.mbundle.gz` 打包解包、Gzip/Zlib + Ed25519 多签 + X25519/AEAD 实验室） |
+| **零依赖 JS/TS SDK 与 Web 工作台** | `js/`（`@ykdshaxing/moonlibsync@0.7.2`）与 `examples/web-demo/` | 零运行依赖 Node.js + 浏览器通用 ES Module（37 项核心导出 / 33 项类型方法，零 `any` `.d.ts`）；5 标签页 Web Worker 静态工作台（HTTP `Range` 增量拉取、Delta 链合成压扁、Literal Hex 透视热力图、`.mbundle.gz` 打包解包、Gzip/Zlib + Ed25519 多签 + X25519/AEAD 实验室） |
 
 ## 快速开始
 
@@ -51,7 +51,7 @@
 ```moonbit
 // moon.mod
 import {
-  "YKDshaxing/moonlibsync@0.7.1",
+  "YKDshaxing/moonlibsync@0.7.2",
 }
 ```
 
@@ -180,7 +180,7 @@ moonlibsync apply-update update.delta transfer.json restored.bin --basis old.bin
 
 ## 开发构建与自动化验证
 
-本项目在 [toolchain.lock.json](toolchain.lock.json) 固定工具链（`moonc v0.10.22+124d61d05`、`moon 0.1.20261119`），在 [dependencies.lock.json](dependencies.lock.json) 固定依赖闭包（`mooncrypt 0.4.5`）。安装脚本仅写入仓库内 `.toolchain/`，不改动全局工具链。
+本项目在 [toolchain.lock.json](toolchain.lock.json) 固定工具链（`moonc v1.0.0-rc1+3c0520448`、`moon 0.1.20261126`），在 [dependencies.lock.json](dependencies.lock.json) 固定依赖闭包（`mooncrypt 0.4.5`）。安装脚本仅写入仓库内 `.toolchain/`，不改动全局工具链。
 
 <details>
 <summary>Windows PowerShell 完整检查命令</summary>
@@ -236,13 +236,13 @@ python3 scripts/file_exchange.py
 
 ## 文档导航
 
-- [CHANGELOG.md](CHANGELOG.md) — 版本变更记录（`0.7.1` / `0.7.0` / `0.6.1` / `0.6.0` / `0.5.0` / `0.4.0` / `0.3.2` / `0.3.1` / `0.3.0` / `0.2.0` / `0.1.0`）
-- [js/README.md](js/README.md) — 仓库内零运行时依赖 Node.js & 浏览器 JS/TS SDK（`@ykdshaxing/moonlibsync@0.7.1`）
+- [CHANGELOG.md](CHANGELOG.md) — 版本变更记录（`0.7.2` / `0.7.1` / `0.7.0` / `0.6.1` / `0.6.0` / `0.5.0` / `0.4.0` / `0.3.2` / `0.3.1` / `0.3.0` / `0.2.0` / `0.1.0`）
+- [js/README.md](js/README.md) — 仓库内零运行时依赖 Node.js & 浏览器 JS/TS SDK（`@ykdshaxing/moonlibsync@0.7.2`）
 - [SECURITY.md](SECURITY.md) — 安全模型与漏洞报告流程
 - [docs/design.md](docs/design.md) — 架构与公开 API 设计说明
 - [docs/cli.md](docs/cli.md) — Native CLI 手册（35 子命令、`--streaming`、`fetch-sync`、`compose-delta`、`--jobs`、`x25519`/`quorum`、`--max-*`）、JSON Schema 与原子提交说明
 - [docs/dir-sync.md](docs/dir-sync.md) — Schema 3 目录快照、`DirMetadata`（`--meta-out`/`--meta`）、`--jobs`、`MLSBDL01`、POSIX 路径安全规则与 `DirLimits`
-- [docs/compatibility.md](docs/compatibility.md) — 协议兼容性与各版本契约（`0.7.1` 及历史冻结快照）
+- [docs/compatibility.md](docs/compatibility.md) — 协议兼容性与各版本契约（`0.7.2` 及历史冻结快照）
 - [docs/matching.md](docs/matching.md) — 开放定址弱校验索引、Pending Literal Run 与 `MatchWork` v2 计量
 - [docs/resources.md](docs/resources.md) — `Limits`、`SealLimits`、`TrustKeyring`、HTTP `Range` 边界与内存模型
 - [docs/auto-block.md](docs/auto-block.md) — 自动块长 `policy v1` 规则与数据量对照

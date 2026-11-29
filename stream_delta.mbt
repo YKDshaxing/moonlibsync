@@ -104,7 +104,7 @@ fn DeltaScanner::flush_pending(self : DeltaScanner) -> Unit raise SyncError {
           self.ready.write_byte((0x41 + delta_width_code(width)).to_byte())
           write_stream_uint_be(self.ready, width, len_u64)
         }
-        self.ready.write_bytes(self.pending_lit.to_bytes())
+        self.ready.write_bytesview(self.pending_lit.to_bytes())
         self.pending_lit.reset()
         self.pending_lit_cap = 0
         self.emitted_delta_bytes = self.emitted_delta_bytes + cmd_bytes

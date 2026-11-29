@@ -983,7 +983,7 @@ async test "cli v070 completions emit all 35 commands and v070 flags for bash zs
       out.write_string(@utf8.decode(b))
     })
     let text = out.to_string()
-    assert_true(text.contains("0.7.1"))
+    assert_true(text.contains("0.7.2"))
     for cmd in all_35 {
       assert_true(text.contains(cmd))
     }

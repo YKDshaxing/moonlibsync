@@ -1,6 +1,6 @@
-# MoonLibSync 0.7.1 / 0.7.0：增量扩展、密码学与 HTTP Range 资源契约
+# MoonLibSync 0.7.2 / 0.7.0：增量扩展、密码学与 HTTP Range 资源契约
 
-0.7.0–0.7.1 保持 `0.1.0`–`0.4.0` 全部 `Limits::default()` 与 `DirLimits::default()` 默认预算、`0..2147483647` 检验范围及 `MatchWork` v2 计量语义不变，针对 0.5.0–0.7.1 新特性确立以下显式资源上限：
+0.7.0–0.7.2 保持 `0.1.0`–`0.4.0` 全部 `Limits::default()` 与 `DirLimits::default()` 默认预算、`0..2147483647` 检验范围及 `MatchWork` v2 计量语义不变（`0.7.2` 在 `1.0.0-rc1` 下继续以显式迭代深度遍历维持 `manifest_depth` / `signature_json_depth` / Keyring 深度边界），针对 0.5.0–0.7.2 新特性确立以下显式资源上限：
 
 1. **HTTP `Range` 拉取与区间规划（`RangeFetchOptions`，[range_sync.mbt](../range_sync.mbt)）**：
    - 默认值：`merge_gap_bytes: 4096L`（4 KiB）、`max_ranges: 256L`。

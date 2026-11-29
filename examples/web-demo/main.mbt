@@ -8,6 +8,43 @@ fn append_view(buf : @buffer.Buffer, view : BytesView) -> Unit {
 }
 
 ///|
+fn web_json_exceeds_depth(root : @json.Json, max_depth : Int32) -> Bool {
+  let stack : Array[(@json.Json, Int32)] = [(root, 0)]
+  while stack.length() > 0 {
+    match stack.pop() {
+      Some((@json.Json::Object(fields), depth)) => {
+        let next = depth + 1
+        if next > max_depth {
+          return true
+        }
+        for _, child in fields {
+          match child {
+            @json.Json::Object(_) | @json.Json::Array(_) =>
+              stack.push((child, next))
+            _ => ()
+          }
+        }
+      }
+      Some((@json.Json::Array(items), depth)) => {
+        let next = depth + 1
+        if next > max_depth {
+          return true
+        }
+        for child in items {
+          match child {
+            @json.Json::Object(_) | @json.Json::Array(_) =>
+              stack.push((child, next))
+            _ => ()
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
 fn sync_err_label(err : Error) -> String {
   match err {
     @lib.SyncError::InvalidOptions(field) => "InvalidOptions:" + field
@@ -389,6 +426,7 @@ fn run_streaming_sync_impl(
 ///|
 /// Execute the full chunked MoonLibSync streaming pipeline in pure MoonBit JS/ESM
 /// without C FFI and return JSON diagnostics, gzip delta size, and SHA-256 state.
+#export_name("run_streaming_sync_json")
 pub fn run_streaming_sync_json(
   old_bytes : Bytes,
   new_bytes : Bytes,
@@ -406,6 +444,7 @@ pub fn run_streaming_sync_json(
 ///|
 /// Generate standard 0x72730147 signature bytes (`block_len = 0` selects auto).
 /// Returns empty bytes on invalid options or exceeded limits.
+#export_name("create_signature_bytes")
 pub fn create_signature_bytes(
   old_bytes : Bytes,
   block_len : Int32,
@@ -432,6 +471,7 @@ pub fn create_signature_bytes(
 ///|
 /// Generate standard 0x72730236 delta bytes from remote signature and new bytes.
 /// Returns empty bytes on error.
+#export_name("create_delta_bytes")
 pub fn create_delta_bytes(sig_bytes : Bytes, new_bytes : Bytes) -> Bytes {
   let limits = @lib.Limits::default()
   @lib.delta(sig_bytes, new_bytes, limits) catch {
@@ -441,6 +481,7 @@ pub fn create_delta_bytes(sig_bytes : Bytes, new_bytes : Bytes) -> Bytes {
 
 ///|
 /// Apply a standard 0x72730236 delta to basis bytes.
+#export_name("apply_patch_bytes")
 pub fn apply_patch_bytes(old_bytes : Bytes, delta_bytes : Bytes) -> Bytes {
   let limits = @lib.Limits::default()
   @lib.patch(old_bytes, delta_bytes, limits) catch {
@@ -450,6 +491,7 @@ pub fn apply_patch_bytes(old_bytes : Bytes, delta_bytes : Bytes) -> Bytes {
 
 ///|
 /// Compute lowercase hex SHA-256 using MoonLibSync's bounded streaming hasher.
+#export_name("sha256_hex_bytes")
 pub fn sha256_hex_bytes(data : Bytes) -> String {
   let limits = @lib.Limits::default()
   try {
@@ -463,6 +505,7 @@ pub fn sha256_hex_bytes(data : Bytes) -> String {
 
 ///|
 /// Compress bytes into a single-member RFC 1952 gzip frame (`level` 0..=9).
+#export_name("compress_gzip_bytes")
 pub fn compress_gzip_bytes(data : Bytes, level : Int32) -> Bytes {
   let limits = @lib.Limits::default()
   @compress.compress_gzip(
@@ -477,6 +520,7 @@ pub fn compress_gzip_bytes(data : Bytes, level : Int32) -> Bytes {
 
 ///|
 /// Decompress a bounded single-member RFC 1952 gzip frame.
+#export_name("decompress_gzip_bytes")
 pub fn decompress_gzip_bytes(data : Bytes, max_output : Int32) -> Bytes {
   if max_output < 0 {
     return b""
@@ -494,6 +538,7 @@ pub fn decompress_gzip_bytes(data : Bytes, max_output : Int32) -> Bytes {
 ///|
 /// Decompress a bounded gzip frame and return structured JSON diagnostics
 /// (including `LimitExceeded` for zip bombs and `TrailingData` for extra bytes).
+#export_name("decompress_gzip_check_json")
 pub fn decompress_gzip_check_json(data : Bytes, max_output : Int32) -> String {
   let limits = @lib.Limits::default()
   let cap = max_output.to_int64()
@@ -511,12 +556,11 @@ pub fn decompress_gzip_check_json(data : Bytes, max_output : Int32) -> String {
 ///|
 fn build_dir_snapshot_json_impl(entries_json : String) -> String raise {
   let limits = @lib.DirLimits::default()
-  let parsed = @json.parse(
-    entries_json,
-    max_nesting_depth=3,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed = @json.parse(entries_json, reject_duplicate_keys=true) catch {
     _ => raise @lib.ManifestError::InvalidJson
+  }
+  if web_json_exceeds_depth(parsed, 3) {
+    raise @lib.ManifestError::InvalidJson
   }
   guard parsed is @json.Json::Array(items) else {
     raise @lib.ManifestError::InvalidSchema
@@ -553,6 +597,7 @@ fn build_dir_snapshot_json_impl(entries_json : String) -> String raise {
 ///|
 /// Validate, sort, and encode a raw JSON array of `{path, byte_length, sha256}`
 /// entries into a canonical Schema 3 `moonlibsync-dir-snapshot` JSON string.
+#export_name("create_dir_snapshot_json")
 pub fn create_dir_snapshot_json(entries_json : String) -> String {
   build_dir_snapshot_json_impl(entries_json) catch {
     err => "{\"ok\":false,\"error\":\"\{sync_err_label(err)}\"}"
@@ -561,6 +606,7 @@ pub fn create_dir_snapshot_json(entries_json : String) -> String {
 
 ///|
 /// Parse two Schema 3 directory snapshot JSON texts and return the Schema 3 plan JSON.
+#export_name("plan_dir_snapshots_json")
 pub fn plan_dir_snapshots_json(
   basis_json : String,
   target_json : String,
@@ -715,6 +761,7 @@ fn inspect_delta_detailed_impl(
 ///|
 /// Validate a standard 0x72730236 delta and emit up to `max_items` (clamped 1..2048)
 /// ordered COPY/Literal spans with output offsets for visualization and SDK inspection.
+#export_name("inspect_delta_detailed_json")
 pub fn inspect_delta_detailed_json(
   delta_bytes : Bytes,
   max_items : Int32,
@@ -765,13 +812,13 @@ fn parse_range_plan_inspect_json(
   }
   let parsed = @json.parse(
     text,
-    max_nesting_depth=16,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
-    @json.ParseError::DepthLimitExceeded =>
-      raise @lib.ManifestError::ResourceLimit("manifest_depth")
     _ => raise @lib.ManifestError::InvalidJson
+  }
+  if web_json_exceeds_depth(parsed, 16) {
+    raise @lib.ManifestError::ResourceLimit("manifest_depth")
   }
   guard parsed is @json.Json::Object(fields) else { return None }
   guard fields.get("schema") is Some(@json.Json::Number(3.0, repr=Some("3"))) else {
@@ -1111,6 +1158,7 @@ fn inspect_artifact_impl(data : Bytes) -> String raise {
 ///|
 /// Auto-detect and validate any MoonLibSync binary artifact (.sig, .delta, .gz,
 /// .zlib, .mbundle, .menc, MLSENC02) or Schema 1/2/3/4 JSON document and return structured summary JSON.
+#export_name("inspect_artifact_json")
 pub fn inspect_artifact_json(data : Bytes) -> String {
   inspect_artifact_impl(data) catch {
     err => "{\"ok\":false,\"error\":\"\{sync_err_label(err)}\"}"
@@ -1165,6 +1213,7 @@ fn benchmark_block_sizes_impl(
 ///|
 /// Evaluate `[auto, 256, 512, 2048, 4096]` block sizes in pure MoonBit,
 /// returning signature, delta, gzip-delta, copy/literal, and instruction counts.
+#export_name("benchmark_block_sizes_json")
 pub fn benchmark_block_sizes_json(
   old_bytes : Bytes,
   new_bytes : Bytes,
@@ -1177,6 +1226,7 @@ pub fn benchmark_block_sizes_json(
 
 ///|
 /// Parse two Schema 3 directory snapshots and emit a Schema 3 verification report JSON.
+#export_name("verify_dir_snapshots_json")
 pub fn verify_dir_snapshots_json(
   expected_json : String,
   actual_json : String,
@@ -1200,12 +1250,11 @@ fn filter_dir_entries_impl(
   patterns_json : String,
 ) -> String raise {
   let limits = @lib.DirLimits::default()
-  let pat_tree = @json.parse(
-    patterns_json,
-    max_nesting_depth=2,
-    reject_duplicate_keys=true,
-  ) catch {
+  let pat_tree = @json.parse(patterns_json, reject_duplicate_keys=true) catch {
     _ => raise @lib.ManifestError::InvalidJson
+  }
+  if web_json_exceeds_depth(pat_tree, 2) {
+    raise @lib.ManifestError::InvalidJson
   }
   guard pat_tree is @json.Json::Array(raw_pats) else {
     raise @lib.ManifestError::InvalidSchema
@@ -1221,12 +1270,11 @@ fn filter_dir_entries_impl(
     let _ = @lib.match_dir_exclude("a", p)
     patterns.push(p)
   }
-  let parsed = @json.parse(
-    entries_json,
-    max_nesting_depth=3,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed = @json.parse(entries_json, reject_duplicate_keys=true) catch {
     _ => raise @lib.ManifestError::InvalidJson
+  }
+  if web_json_exceeds_depth(parsed, 3) {
+    raise @lib.ManifestError::InvalidJson
   }
   guard parsed is @json.Json::Array(items) else {
     raise @lib.ManifestError::InvalidSchema
@@ -1270,6 +1318,7 @@ fn filter_dir_entries_impl(
 ///|
 /// Validate exclude patterns upfront, filter raw `{path, byte_length, sha256}`
 /// entries, and emit a canonical Schema 3 `moonlibsync-dir-snapshot` JSON string.
+#export_name("filter_dir_entries_json")
 pub fn filter_dir_entries_json(
   entries_json : String,
   patterns_json : String,
@@ -1360,6 +1409,7 @@ fn apply_verified_patch_impl(
 ///|
 /// Apply a delta or gzip-wrapped delta with optional Schema 1/2 manifest verification,
 /// returning structured JSON diagnostics and restored SHA-256.
+#export_name("apply_verified_patch_json")
 pub fn apply_verified_patch_json(
   old_bytes : Bytes,
   delta_or_gz : Bytes,
@@ -1373,6 +1423,7 @@ pub fn apply_verified_patch_json(
 ///|
 /// Auto-decompress RFC 1952 gzip if present, then apply a standard 0x72730236 delta
 /// to `old_bytes`, returning restored bytes (or empty bytes on error).
+#export_name("apply_patch_or_gzip_bytes")
 pub fn apply_patch_or_gzip_bytes(
   old_bytes : Bytes,
   delta_or_gz : Bytes,
@@ -1400,6 +1451,7 @@ pub fn apply_patch_or_gzip_bytes(
 /// Generate signature bytes for either `rk-blake2` (`0x72730147`) or
 /// `rollsum-blake2` (`0x72730137`); `block_len = 0` uses auto policy v1.
 /// Returns empty bytes on negative options, unknown profiles, or exceeded limits.
+#export_name("create_signature_with_profile_bytes")
 pub fn create_signature_with_profile_bytes(
   basis : Bytes,
   block_len : Int32,
@@ -1438,6 +1490,7 @@ pub fn create_signature_with_profile_bytes(
 /// `old_bytes` when passed to `apply_patch_bytes(new_bytes, rev_delta)`.
 /// `block_len = 0` selects auto; `strong_sum_len = 0` selects default `16`.
 /// Returns empty bytes on negative options or exceeded limits.
+#export_name("create_reverse_delta_bytes")
 pub fn create_reverse_delta_bytes(
   old_bytes : Bytes,
   new_bytes : Bytes,
@@ -1483,6 +1536,7 @@ fn parse_snapshot_or_entries(
 ///|
 /// Plan a Schema 3 directory sync from two snapshots (or raw entry arrays) with
 /// optional content-digest move/copy detection (`detect_moves`).
+#export_name("plan_dir_snapshots_with_options_json")
 pub fn plan_dir_snapshots_with_options_json(
   basis_entries_json : String,
   target_entries_json : String,
@@ -1513,12 +1567,11 @@ fn parse_hex_files_json(
   dir_limits : @lib.DirLimits,
   max_file_bytes : Int64,
 ) -> (Map[String, Bytes], Map[String, @lib.FileDigest], @lib.DirSnapshot) raise {
-  let parsed = @json.parse(
-    files_json,
-    max_nesting_depth=3,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed = @json.parse(files_json, reject_duplicate_keys=true) catch {
     _ => raise @lib.ManifestError::InvalidJson
+  }
+  if web_json_exceeds_depth(parsed, 3) {
+    raise @lib.ManifestError::InvalidJson
   }
   guard parsed is @json.Json::Array(items) else {
     raise @lib.ManifestError::InvalidSchema
@@ -1761,6 +1814,7 @@ fn pack_dir_bundle_archive_impl(
 ///|
 /// Pack two in-memory file lists (`[{"path","content_hex"}]`) into a single-file
 /// `MLSBDL01` `.mbundle` (or `.mbundle.gz`) archive with optional move detection.
+#export_name("pack_dir_bundle_archive_json")
 pub fn pack_dir_bundle_archive_json(
   basis_files_json : String,
   target_files_json : String,
@@ -1946,6 +2000,7 @@ fn unpack_dir_bundle_archive_impl(
 ///|
 /// Unpack and cryptographically verify a `.mbundle` or `.mbundle.gz` archive
 /// against `basis_files_json`, returning all restored files and SHA-256 digests.
+#export_name("unpack_dir_bundle_archive_json")
 pub fn unpack_dir_bundle_archive_json(
   basis_files_json : String,
   archive_bytes : Bytes,
@@ -1966,6 +2021,7 @@ fn ed25519_keypair_from_seed_impl(seed : Bytes) -> String raise {
 
 ///|
 /// Derive a canonical Ed25519 key pair and 16-hex key ID from a 32-byte seed.
+#export_name("ed25519_keypair_from_seed_json")
 pub fn ed25519_keypair_from_seed_json(seed : Bytes) -> String {
   ed25519_keypair_from_seed_impl(seed) catch {
     err => err_json(err)
@@ -1987,6 +2043,7 @@ fn ed25519_sign_bytes_impl(seed : Bytes, payload : Bytes) -> String raise {
 ///|
 /// Sign raw bytes with a 32-byte Ed25519 seed and emit a canonical Schema 4
 /// `moonlibsync-signature` JSON envelope.
+#export_name("ed25519_sign_bytes_json")
 pub fn ed25519_sign_bytes_json(seed : Bytes, payload : Bytes) -> String {
   ed25519_sign_bytes_impl(seed, payload) catch {
     err => err_json(err)
@@ -2000,12 +2057,11 @@ fn ed25519_verify_bytes_impl(
   payload : Bytes,
 ) -> String raise {
   let sig = @crypto.parse_publisher_signature(@utf8.encode(sig_json))
-  let parsed = @json.parse(
-    trusted_pubkeys_json,
-    max_nesting_depth=2,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed = @json.parse(trusted_pubkeys_json, reject_duplicate_keys=true) catch {
     _ => raise @crypto.CryptoError::InvalidFormat("trusted_pubkeys_json")
+  }
+  if web_json_exceeds_depth(parsed, 2) {
+    raise @crypto.CryptoError::InvalidFormat("trusted_pubkeys_json")
   }
   guard parsed is @json.Json::Array(items) else {
     raise @crypto.CryptoError::InvalidFormat("trusted_pubkeys")
@@ -2027,6 +2083,7 @@ fn ed25519_verify_bytes_impl(
 ///|
 /// Verify a Schema 4 `moonlibsync-signature` JSON envelope against a JSON array
 /// of trusted 64-hex Ed25519 public keys and the payload bytes.
+#export_name("ed25519_verify_bytes_json")
 pub fn ed25519_verify_bytes_json(
   sig_json : String,
   trusted_pubkeys_json : String,
@@ -2089,6 +2146,7 @@ fn seal_bytes_impl(
 ///|
 /// Seal plaintext into an authenticated `MLSENC01` ChaCha20-Poly1305 `.menc`
 /// container using either a raw 32-byte key or Argon2id passphrase derivation.
+#export_name("seal_bytes_json")
 pub fn seal_bytes_json(
   plain : Bytes,
   secret : Bytes,
@@ -2129,6 +2187,7 @@ fn unseal_bytes_impl(
 ///|
 /// Unseal and authenticate a `MLSENC01` `.menc` container using either a raw
 /// 32-byte key or Argon2id passphrase, returning plaintext hex and SHA-256.
+#export_name("unseal_bytes_json")
 pub fn unseal_bytes_json(
   cipher : Bytes,
   secret : Bytes,
@@ -2170,6 +2229,7 @@ fn plan_range_fetch_impl(
 ///|
 /// Plan a client-pull HTTP Range fetch (`zsync`-style) from a remote librsync
 /// signature, remote target byte length, and local basis bytes.
+#export_name("plan_range_fetch_json")
 pub fn plan_range_fetch_json(
   target_sig : Bytes,
   target_length : Int32,
@@ -2204,12 +2264,11 @@ fn apply_range_fetch_impl(
     },
     limits,
   )
-  let parsed = @json.parse(
-    slices_json,
-    max_nesting_depth=2,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed = @json.parse(slices_json, reject_duplicate_keys=true) catch {
     _ => raise @lib.ManifestError::InvalidJson
+  }
+  if web_json_exceeds_depth(parsed, 2) {
+    raise @lib.ManifestError::InvalidJson
   }
   guard parsed is @json.Json::Array(items) else {
     raise @lib.ManifestError::InvalidSchema
@@ -2240,6 +2299,7 @@ fn apply_range_fetch_impl(
 ///|
 /// Reconstruct a target file from local `basis` and hex-encoded HTTP Range slices
 /// matching the deterministic plan computed from `(target_sig, target_length)`.
+#export_name("apply_range_fetch_json")
 pub fn apply_range_fetch_json(
   target_sig : Bytes,
   target_length : Int32,
@@ -2258,12 +2318,11 @@ pub fn apply_range_fetch_json(
 ///|
 fn compose_deltas_impl(deltas_json : String) -> String raise {
   let limits = @lib.Limits::default()
-  let parsed = @json.parse(
-    deltas_json,
-    max_nesting_depth=2,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed = @json.parse(deltas_json, reject_duplicate_keys=true) catch {
     _ => raise @lib.ManifestError::InvalidJson
+  }
+  if web_json_exceeds_depth(parsed, 2) {
+    raise @lib.ManifestError::InvalidJson
   }
   guard parsed is @json.Json::Array(items) else {
     raise @lib.ManifestError::InvalidSchema
@@ -2294,6 +2353,7 @@ fn compose_deltas_impl(deltas_json : String) -> String raise {
 ///|
 /// Compose a non-empty chain of hex-encoded librsync `0x72730236` deltas
 /// (`v0->v1`, `v1->v2`, ..., `v(k-1)->vk`) into one direct `v0->vk` delta.
+#export_name("compose_deltas_json")
 pub fn compose_deltas_json(deltas_json : String) -> String {
   compose_deltas_impl(deltas_json) catch {
     err => err_json(err)
@@ -2303,6 +2363,7 @@ pub fn compose_deltas_json(deltas_json : String) -> String {
 ///|
 /// Compress bytes into a bounded RFC 1950 zlib stream (`level` 0..=9).
 /// Returns empty bytes on invalid options or exceeded limits.
+#export_name("compress_zlib_bytes")
 pub fn compress_zlib_bytes(
   input : Bytes,
   max_input : Int32,
@@ -2338,6 +2399,7 @@ fn decompress_zlib_check_impl(
 ///|
 /// Decompress a bounded RFC 1950 zlib stream and return structured JSON diagnostics,
 /// plaintext hex, and SHA-256 (rejecting zip bombs, trailing data, and truncation).
+#export_name("decompress_zlib_check_json")
 pub fn decompress_zlib_check_json(
   input : Bytes,
   max_input : Int32,
@@ -2360,6 +2422,7 @@ fn x25519_keypair_from_secret_impl(secret_hex : String) -> String raise {
 
 ///|
 /// Derive a canonical X25519 key pair and 16-hex key ID from a 64-hex secret scalar.
+#export_name("x25519_keypair_from_secret_json")
 pub fn x25519_keypair_from_secret_json(secret_hex : String) -> String {
   x25519_keypair_from_secret_impl(secret_hex) catch {
     err => err_json(err)
@@ -2379,12 +2442,11 @@ fn seal_envelope_impl(
     raise @crypto.CryptoError::InvalidOptions("chunk_size")
   }
   let actual_chunk = if chunk_size == 0 { 65536 } else { chunk_size }
-  let parsed = @json.parse(
-    recipient_pubs_json,
-    max_nesting_depth=2,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed = @json.parse(recipient_pubs_json, reject_duplicate_keys=true) catch {
     _ => raise @crypto.CryptoError::InvalidFormat("recipient_pubs_json")
+  }
+  if web_json_exceeds_depth(parsed, 2) {
+    raise @crypto.CryptoError::InvalidFormat("recipient_pubs_json")
   }
   guard parsed is @json.Json::Array(items) else {
     raise @crypto.CryptoError::InvalidFormat("recipient_pubs")
@@ -2428,6 +2490,7 @@ fn seal_envelope_impl(
 ///|
 /// Seal `plaintext` into an authenticated `MLSENC02` multi-recipient X25519
 /// ChaCha20-Poly1305 envelope for 1..=64 recipients.
+#export_name("seal_envelope_json")
 pub fn seal_envelope_json(
   plaintext : Bytes,
   recipient_pubs_json : String,
@@ -2465,6 +2528,7 @@ fn unseal_envelope_impl(
 ///|
 /// Unseal and authenticate an `MLSENC02` multi-recipient envelope using one
 /// recipient's 64-hex X25519 secret scalar.
+#export_name("unseal_envelope_json")
 pub fn unseal_envelope_json(
   ciphertext : Bytes,
   recipient_secret_hex : String,
@@ -2480,12 +2544,11 @@ fn create_trust_keyring_impl(
   revoked_ids_json : String,
   min_quorum : Int32,
 ) -> String raise {
-  let parsed_keys = @json.parse(
-    trusted_keys_json,
-    max_nesting_depth=2,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed_keys = @json.parse(trusted_keys_json, reject_duplicate_keys=true) catch {
     _ => raise @crypto.CryptoError::InvalidFormat("trusted_keys_json")
+  }
+  if web_json_exceeds_depth(parsed_keys, 2) {
+    raise @crypto.CryptoError::InvalidFormat("trusted_keys_json")
   }
   guard parsed_keys is @json.Json::Array(key_items) else {
     raise @crypto.CryptoError::InvalidFormat("trusted_keys")
@@ -2500,12 +2563,11 @@ fn create_trust_keyring_impl(
     }
     trusted_keys.push(@crypto.decode_key_hex(pk_hex, 32, "trusted_keys"))
   }
-  let parsed_rev = @json.parse(
-    revoked_ids_json,
-    max_nesting_depth=2,
-    reject_duplicate_keys=true,
-  ) catch {
+  let parsed_rev = @json.parse(revoked_ids_json, reject_duplicate_keys=true) catch {
     _ => raise @crypto.CryptoError::InvalidFormat("revoked_ids_json")
+  }
+  if web_json_exceeds_depth(parsed_rev, 2) {
+    raise @crypto.CryptoError::InvalidFormat("revoked_ids_json")
   }
   guard parsed_rev is @json.Json::Array(rev_items) else {
     raise @crypto.CryptoError::InvalidFormat("revoked_ids")
@@ -2537,6 +2599,7 @@ fn create_trust_keyring_impl(
 ///|
 /// Construct and encode a canonical Schema 4 Ed25519 `TrustKeyring` JSON with
 /// optional revoked key IDs and an M-of-N threshold quorum policy.
+#export_name("create_trust_keyring_json")
 pub fn create_trust_keyring_json(
   trusted_keys_json : String,
   revoked_ids_json : String,
@@ -2609,13 +2672,13 @@ fn verify_quorum_bytes_impl(
     }
     let parsed = @json.parse(
       trimmed,
-      max_nesting_depth=4,
       reject_duplicate_keys=true,
       preserve_number_repr=true,
     ) catch {
-      @json.ParseError::DepthLimitExceeded =>
-        raise @crypto.CryptoError::LimitExceeded("signature_bundle_json_depth")
       _ => raise @crypto.CryptoError::InvalidFormat("json")
+    }
+    if web_json_exceeds_depth(parsed, 4) {
+      raise @crypto.CryptoError::LimitExceeded("signature_bundle_json_depth")
     }
     guard parsed is @json.Json::Array(items) else {
       raise @crypto.CryptoError::InvalidFormat("signatures")
@@ -2655,6 +2718,7 @@ fn verify_quorum_bytes_impl(
 /// Verify an M-of-N Ed25519 quorum from either a Schema 4 `SignatureBundle`
 /// JSON string or a JSON array of `PublisherSignature` JSON strings/objects
 /// against a Schema 4 `TrustKeyring` JSON and raw `payload` bytes.
+#export_name("verify_quorum_bytes_json")
 pub fn verify_quorum_bytes_json(
   signatures_json : String,
   keyring_json : String,

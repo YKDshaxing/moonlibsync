@@ -696,12 +696,12 @@ async fn execute_streaming_write(plan : Plan, output_path : String) -> Unit {
           rev_limits,
         )
         let sig_buf = @buffer.Buffer(capacity=256)
-        sig_buf.write_bytes(sig_hasher.take_ready())
+        sig_buf.write_bytesview(sig_hasher.take_ready())
         stream_open_chunks(new_file, new_path, new_size, progress~, chunk => {
           sig_hasher.update(chunk)
-          sig_buf.write_bytes(sig_hasher.take_ready())
+          sig_buf.write_bytesview(sig_hasher.take_ready())
         })
-        sig_buf.write_bytes(sig_hasher.finish())
+        sig_buf.write_bytesview(sig_hasher.finish())
         let prepared = @lib.prepare_signature(sig_buf.to_bytes(), rev_limits)
         let scanner = @lib.DeltaScanner::new(prepared, rev_limits)
         publish_stream(output, tmp_file => {

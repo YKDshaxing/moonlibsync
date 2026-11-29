@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import threading
+from release_version import VERSION
 
 
 def exercise(root, case, report, _links):
@@ -782,7 +783,7 @@ def exercise(root, case, report, _links):
     for shell in ('bash', 'zsh', 'powershell'):
         cp = inspect_run(f'completions/{shell}', ['completions', shell])
         text = cp.stdout.decode('utf-8')
-        assert '0.7.1' in text
+        assert VERSION in text
         for cmd_name in new_cmds:
             assert cmd_name in text, (shell, cmd_name)
         for flag in new_flags:

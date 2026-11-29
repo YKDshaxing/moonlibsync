@@ -97,10 +97,10 @@ pub fn encode_bundle_archive_preamble(
   let manifest_json = encode_dir_bundle_manifest(bundle, dir_limits, limits)
   let expected = bundle_expected_payloads(bundle)
   let out = @buffer.Buffer(capacity=16 + manifest_json.length())
-  out.write_bytes(archive_magic_bytes)
-  out.write_bytes(encode_u32_be(manifest_json.length()))
-  out.write_bytes(manifest_json)
-  out.write_bytes(encode_u32_be(expected.length()))
+  out.write_bytesview(archive_magic_bytes)
+  out.write_bytesview(encode_u32_be(manifest_json.length()))
+  out.write_bytesview(manifest_json)
+  out.write_bytesview(encode_u32_be(expected.length()))
   out.to_bytes()
 }
 
@@ -122,9 +122,9 @@ pub fn encode_bundle_payload_header(
   }
   let path_bytes = @utf8.encode(payload_path)
   let out = @buffer.Buffer(capacity=12 + path_bytes.length())
-  out.write_bytes(encode_u32_be(path_bytes.length()))
-  out.write_bytes(path_bytes)
-  out.write_bytes(encode_u64_be(data_len.reinterpret_as_uint64()))
+  out.write_bytesview(encode_u32_be(path_bytes.length()))
+  out.write_bytesview(path_bytes)
+  out.write_bytesview(encode_u64_be(data_len.reinterpret_as_uint64()))
   out.to_bytes()
 }
 
@@ -143,7 +143,7 @@ pub fn encode_bundle_archive(
     raise ManifestError::BindingMismatch("archive_payload_count")
   }
   let out = @buffer.Buffer(capacity=preamble.length() + 256)
-  out.write_bytes(preamble)
+  out.write_bytesview(preamble)
   for pair in expected {
     let (path, digest) = pair
     let data = match payloads.get(path) {
@@ -159,10 +159,10 @@ pub fn encode_bundle_archive(
     guard actual.sha256 == digest.sha256 else {
       raise ManifestError::BindingMismatch("payload_sha256")
     }
-    out.write_bytes(
+    out.write_bytesview(
       encode_bundle_payload_header(path, digest.byte_length, dir_limits),
     )
-    out.write_bytes(data)
+    out.write_bytesview(data)
   }
   out.to_bytes()
 }

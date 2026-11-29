@@ -37,10 +37,10 @@ test "rollsum-blake2 0x72730137 one-shot streaming manifest and prepared roundtr
   while pos < old.length() {
     let take = if old.length() - pos < 137 { old.length() - pos } else { 137 }
     hasher.update(old[pos:pos + take])
-    streamed_sig.write_bytes(hasher.take_ready())
+    streamed_sig.write_bytesview(hasher.take_ready())
     pos = pos + take
   }
-  streamed_sig.write_bytes(hasher.finish())
+  streamed_sig.write_bytesview(hasher.finish())
   assert_eq(streamed_sig.to_bytes(), sig_rs)
 
   // 3. One-shot delta, prepared delta, and streaming DeltaScanner all recover new_bytes with high COPY reuse
@@ -60,10 +60,10 @@ test "rollsum-blake2 0x72730137 one-shot streaming manifest and prepared roundtr
       211
     }
     scanner.feed(new_bytes[pos:pos + take])
-    streamed_delta.write_bytes(scanner.take_ready())
+    streamed_delta.write_bytesview(scanner.take_ready())
     pos = pos + take
   }
-  streamed_delta.write_bytes(scanner.finish())
+  streamed_delta.write_bytesview(scanner.finish())
   let delta_stream = streamed_delta.to_bytes()
   assert_eq(delta_stream, delta_oneshot)
 

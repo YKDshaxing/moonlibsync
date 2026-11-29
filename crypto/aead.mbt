@@ -417,7 +417,7 @@ fn init_seal_encoder(
     nonce_prefix12,
   )
   let ready = @buffer.Buffer(capacity=seal_header_size + 64)
-  ready.write_bytes(raw_header)
+  ready.write_bytesview(raw_header)
   {
     aead,
     raw_header,
@@ -531,8 +531,8 @@ fn SealEncoder::emit_chunk(
   let hdr = FixedArray::make(seal_chunk_header_size, b'\x00')
   write_u32_be(hdr, 0, plain_len.to_uint64())
   hdr[4] = is_final
-  self.ready.write_bytes(Bytes::from_array(hdr[:]))
-  self.ready.write_bytes(ciphertext)
+  self.ready.write_bytesview(Bytes::from_array(hdr[:]))
+  self.ready.write_bytesview(ciphertext)
   self.output_bytes = self.output_bytes + frame_len
   self.chunk_index = self.chunk_index + 1UL
 }
@@ -746,7 +746,7 @@ fn SealDecoder::open_chunk(
   guard plain.length() == self.current_plain_len else {
     raise AuthenticationFailed
   }
-  self.ready.write_bytes(plain)
+  self.ready.write_bytesview(plain)
   self.output_bytes = self.output_bytes + self.current_plain_len.to_int64()
   self.chunk_index = self.chunk_index + 1UL
   if self.current_is_final == b'\x01' {

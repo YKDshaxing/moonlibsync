@@ -1,6 +1,6 @@
-# MoonLibSync 0.7.1 / 0.7.0 Native 单文件 CLI 手册
+# MoonLibSync 0.7.2 / 0.7.0 Native 单文件 CLI 手册
 
-0.7.0–0.7.1 在 100% 保持 0.1.0–0.6.1 全部 **28 条子命令**、参数语法、Schema 1–4 格式、退出码（`0` 成功 / `2` 用法 / `1` 文件/网络/校验/核心/加密错误）及无覆盖原子发布兼容的基础上，新增 **7 条子命令（总计 35 条）** 与多项传输/并发/目录/红队安全强化：
+0.7.0–0.7.2 在 100% 保持 0.1.0–0.6.1 全部 **28 条子命令**、参数语法、Schema 1–4 格式、退出码（`0` 成功 / `2` 用法 / `1` 文件/网络/校验/核心/加密错误）及无覆盖原子发布兼容的基础上，新增 **7 条子命令（总计 35 条）** 与多项传输/并发/目录/红队安全强化（`0.7.2` 同步升级锁定工具链至 `moonc v1.0.0-rc1+3c0520448`、`moon 0.1.20261126`，所有子命令、参数与退出码保持完全一致）：
 
 1. **静态 HTTP `Range` (`zsync`) 增量规划与拉取（`cmd/moonlibsync/range_cli.mbt`）**：
    - `moonlibsync range-plan TARGET_SIG TARGET_LEN BASIS [-o PLAN.json] [--merge-gap BYTES] [--max-ranges N] [--json] [--progress] [LIMITS]`：零网络规划最小 RFC 9110 `bytes=` 区间清单（Schema 3 `moonlibsync-range-plan`；默认 `merge-gap 4096`、`max-ranges 256`）。

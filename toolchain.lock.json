@@ -1,19 +1,19 @@
 {
-  "version": "0.10.22+124d61d05",
-  "moonc": "v0.10.22+124d61d05 (2026-11-19)",
-  "moon": "0.1.20261119 (738607b 2026-11-19)",
+  "version": "1.0.0-rc1+3c0520448",
+  "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+  "moon": "0.1.20261126 (ccd306a 2026-11-26)",
   "platforms": {
     "windows-x86_64": {
       "archive": "moonbit-windows-x86_64.zip",
-      "sha256": "8e552848a5c06dcce6bab725687562a689397948b7144e9087e9ffa4c1d38be4",
-      "core_archive": "core-0.10.22+124d61d05.zip",
-      "core_sha256": "2ce9e6112f2db09eeb52c7865459df3de27e42badb6be26db77347187ab8fbfe"
+      "sha256": "6f2d0b32a2327decbcee14b39bd037c831ab055b6faf5bb9d1afe5db28fda0ab",
+      "core_archive": "core-1.0.0-rc1+3c0520448.zip",
+      "core_sha256": "77e1b9c73a9aba7bfa7a5c06687ba7ab2335305c8328e168bdc25d9f6237a08c"
     },
     "linux-x86_64": {
       "archive": "moonbit-linux-x86_64.tar.gz",
-      "sha256": "aeb78ded1d5e25185ed788328cacef5e843a9ab923145523b7652e8d082f74fb",
-      "core_archive": "core-0.10.22+124d61d05.tar.gz",
-      "core_sha256": "a22977f3d346e4a189fe521b2d265b2fbb6c00e3ff80342246fb6f8f26c9f156"
+      "sha256": "113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0",
+      "core_archive": "core-1.0.0-rc1+3c0520448.tar.gz",
+      "core_sha256": "a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751"
     }
   }
 }

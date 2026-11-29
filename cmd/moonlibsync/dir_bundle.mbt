@@ -1532,15 +1532,15 @@ async fn pack_rollback_update(
     }
     let new_sha = @lib.Sha256Hasher::new(max_old)
     let sig_buf = @buffer.Buffer(capacity=256)
-    sig_buf.write_bytes(sig_hasher.take_ready())
+    sig_buf.write_bytesview(sig_hasher.take_ready())
     stream_open_chunks(new_file, new_src, new_size, chunk => {
       new_sha.update(chunk)
       sig_hasher.update(chunk) catch {
         error => raise @lib.ManifestError::Core(error)
       }
-      sig_buf.write_bytes(sig_hasher.take_ready())
+      sig_buf.write_bytesview(sig_hasher.take_ready())
     })
-    sig_buf.write_bytes(
+    sig_buf.write_bytesview(
       sig_hasher.finish() catch {
         error => raise @lib.ManifestError::Core(error)
       },

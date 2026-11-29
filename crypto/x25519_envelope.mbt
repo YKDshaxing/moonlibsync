@@ -370,7 +370,7 @@ pub fn seal_envelope(
       plain_len +
       num_chunks * (seal_chunk_header_size + seal_tag_size),
   )
-  out.write_bytes(header_bytes)
+  out.write_bytesview(header_bytes)
 
   let frame_hdr = FixedArray::make(seal_chunk_header_size, b'\x00')
   if plain_len == 0 {
@@ -379,8 +379,8 @@ pub fn seal_envelope(
     let ct = cek_aead.seal(nonce=nonce[:], plain=b""[:], aad=aad[:])
     write_u32_be(frame_hdr, 0, 0UL)
     frame_hdr[4] = b'\x01'
-    out.write_bytes(Bytes::from_array(frame_hdr[:]))
-    out.write_bytes(ct)
+    out.write_bytesview(Bytes::from_array(frame_hdr[:]))
+    out.write_bytesview(ct)
   } else {
     let mut pos = 0
     let mut chunk_index = 0UL
@@ -397,8 +397,8 @@ pub fn seal_envelope(
       )
       write_u32_be(frame_hdr, 0, take.to_uint64())
       frame_hdr[4] = flags
-      out.write_bytes(Bytes::from_array(frame_hdr[:]))
-      out.write_bytes(ct)
+      out.write_bytesview(Bytes::from_array(frame_hdr[:]))
+      out.write_bytesview(ct)
       pos = pos + take
       chunk_index = chunk_index + 1UL
     }
@@ -509,7 +509,7 @@ pub fn unseal_envelope(
       _ => raise AuthenticationFailed
     }
     guard plain_chunk.length() == plain_len else { raise AuthenticationFailed }
-    out.write_bytes(plain_chunk)
+    out.write_bytesview(plain_chunk)
     output_bytes = output_bytes + plain_len.to_int64()
     pos = pos + cipher_len
     chunk_index = chunk_index + 1UL

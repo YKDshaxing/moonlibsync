@@ -1,5 +1,10 @@
 # 来源与固定版本
 
+## 0.7.2 增量说明
+
+- 将 `toolchain.lock.json` 升级至官方固定版本 `1.0.0-rc1+3c0520448`（`2026-11-26`、`moon 0.1.20261126`、`moonrun 0.1.20261126`），并核对配套 `moonbitlang/core` 的 `LICENSE` / `NOTICE` 与 `licenses/MoonBit-core-LICENSE`、`licenses/MoonBit-core-NOTICE` 逐字节一致；`dependencies.lock.json`（`mooncrypt@0.4.5` 等 4 项依赖）不变。
+- `compress/{gzip,zlib}.mbt`、`manifest.mbt`、`dir_sync.mbt`、`crypto/{ed25519,keyring,aead,x25519_envelope}.mbt`、`bundle_archive.mbt`、`stream_delta.mbt`、`cmd/moonlibsync/{dir_bundle,streaming}.mbt` 与 `examples/web-demo/{moon.pkg,main.mbt}` 适配 `1.0.0-rc1` 标准库 `#non_exhaustive`、栈安全 `@json.parse` 迭代深度检查、`Buffer::write_bytesview` 与 `pkgtype(kind: "foreign_library")` + `#export_name`，零新增依赖、零 `.mbti` 变更，根包与 `crypto/` 继续保持零 `allow-experimental-packages`。
+
 ## 0.7.1 增量说明
 
 - `cmd/moonlibsync/range_cli.mbt` 新增有界安全 HTTP `3xx` 重定向跟踪（最多 5 跳，禁止 `https:// -> http://` 降级与非 HTTP scheme）与落盘前强制 `.sig` 块级摘要重算校验；`cmd/moonlibsync/v070_wbtest.mbt`、`scripts/cli_v070_cases.py` 与 `examples/web-demo/demo.js` CLI 示例同步为本项目原创 LGPL-2.1-or-later 代码，无新增依赖或实验特性。

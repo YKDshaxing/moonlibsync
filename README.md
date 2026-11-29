@@ -13,7 +13,7 @@
   <a href="https://github.com/YKDshaxing/moonlibsync/actions/workflows/ci.yml"><img src="https://github.com/YKDshaxing/moonlibsync/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://ykdshaxing.github.io/moonlibsync/"><img src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0f766e" alt="Live Web Demo"></a>
   <a href="https://mooncakes.io/docs/YKDshaxing/moonlibsync"><img src="https://img.shields.io/badge/mooncakes-YKDshaxing%2Fmoonlibsync-7c3aed" alt="Mooncakes"></a>
-  <a href="https://github.com/YKDshaxing/moonlibsync/releases"><img src="https://img.shields.io/badge/version-0.7.1-0ea5e9" alt="Version 0.7.1"></a>
+  <a href="https://github.com/YKDshaxing/moonlibsync/releases"><img src="https://img.shields.io/badge/version-0.7.2-0ea5e9" alt="Version 0.7.2"></a>
   <img src="https://img.shields.io/badge/targets-Native%20%7C%20JS%20%7C%20Wasm--GC-10b981" alt="Targets">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPL--2.1--or--later-orange" alt="License"></a>
 </p>
@@ -40,7 +40,7 @@
 | **Integrity Manifests** | `create/parse/encode_basis_info`, `create/parse/encode_update_manifest`, `verified_patch` | Strict bounded JSON (schema 1) binding `OLD`, `SIG`, `DELTA`, and `RESULT` via SHA-256 before returning or committing output |
 | **Transfer Planning** | `plan_update`, `create/parse/encode_transfer_manifest`, `apply_update` | Schema 2 `Delta` vs. `Full` payload selection (chooses `Delta` only when strictly smaller and meeting `min_savings_bytes`) |
 | **Native Single-File CLI** | `cmd/moonlibsync` (35 subcommands) | Full `--streaming` 64 KiB pipelines, `fetch-sync` / `range-plan` (HTTP `Range`), `compose-delta`, `--jobs N`, `--meta-out`/`--meta`, `--format gzip|zlib|deflate`, `x25519-keygen`, `keyring-init` / `sign-combine` / `verify-quorum`, `seal --recipient`, `--verify-bundle`, `completions`, symlink refusal & atomic commits |
-| **Zero-Dep JS/TS SDK & Web Studio** | `js/` (`@ykdshaxing/moonlibsync@0.7.1`) & `examples/web-demo/` | Zero-runtime-dependency Node.js + Browser ES module (37 core exports, 33 typed methods, zero `any`), plus a 5-tab Web Worker Studio (HTTP `Range` pull, Delta-chain composer, Literal Hexdump Heatmap, `.mbundle.gz` Pack/Unpack, Gzip/Zlib + Ed25519/Quorum + X25519/AEAD Crypto Lab) |
+| **Zero-Dep JS/TS SDK & Web Studio** | `js/` (`@ykdshaxing/moonlibsync@0.7.2`) & `examples/web-demo/` | Zero-runtime-dependency Node.js + Browser ES module (37 core exports, 33 typed methods, zero `any`), plus a 5-tab Web Worker Studio (HTTP `Range` pull, Delta-chain composer, Literal Hexdump Heatmap, `.mbundle.gz` Pack/Unpack, Gzip/Zlib + Ed25519/Quorum + X25519/AEAD Crypto Lab) |
 
 ## Quick Start
 
@@ -51,7 +51,7 @@ Add `YKDshaxing/moonlibsync` to your `moon.mod` (published on [Mooncakes](https:
 ```moonbit
 // moon.mod
 import {
-  "YKDshaxing/moonlibsync@0.7.1",
+  "YKDshaxing/moonlibsync@0.7.2",
 }
 ```
 
@@ -180,7 +180,7 @@ moonlibsync apply-update update.delta transfer.json restored.bin --basis old.bin
 
 ## Development & Verification
 
-MoonLibSync pins its toolchain in [toolchain.lock.json](toolchain.lock.json) (`moonc v0.10.22+124d61d05`, `moon 0.1.20261119`) and its dependency closure in [dependencies.lock.json](dependencies.lock.json) (`mooncrypt 0.4.5`). The installer writes only into `.toolchain/` inside this repository.
+MoonLibSync pins its toolchain in [toolchain.lock.json](toolchain.lock.json) (`moonc v1.0.0-rc1+3c0520448`, `moon 0.1.20261126`) and its dependency closure in [dependencies.lock.json](dependencies.lock.json) (`mooncrypt 0.4.5`). The installer writes only into `.toolchain/` inside this repository.
 
 <details>
 <summary>Windows PowerShell setup & checks</summary>
@@ -236,13 +236,13 @@ python3 scripts/file_exchange.py
 
 ## Documentation Index
 
-- [CHANGELOG.md](CHANGELOG.md) — Version history (`0.7.1`, `0.7.0`, `0.6.1`, `0.6.0`, `0.5.0`, `0.4.0`, `0.3.2`, `0.3.1`, `0.3.0`, `0.2.0`, `0.1.0`)
-- [js/README.md](js/README.md) — Zero-dependency in-repo Node.js & Browser JS/TS SDK (`@ykdshaxing/moonlibsync@0.7.1`)
+- [CHANGELOG.md](CHANGELOG.md) — Version history (`0.7.2`, `0.7.1`, `0.7.0`, `0.6.1`, `0.6.0`, `0.5.0`, `0.4.0`, `0.3.2`, `0.3.1`, `0.3.0`, `0.2.0`, `0.1.0`)
+- [js/README.md](js/README.md) — Zero-dependency in-repo Node.js & Browser JS/TS SDK (`@ykdshaxing/moonlibsync@0.7.2`)
 - [SECURITY.md](SECURITY.md) — Security boundaries and vulnerability reporting
 - [docs/design.md](docs/design.md) — Architecture and API design
 - [docs/cli.md](docs/cli.md) — Native CLI reference (35 subcommands, `--streaming`, `fetch-sync`, `compose-delta`, `--jobs`, `x25519`/`quorum`, `--max-*`), JSON schemas, and filesystem guarantees
 - [docs/dir-sync.md](docs/dir-sync.md) — Schema 3 directory snapshots, `DirMetadata` (`--meta-out`/`--meta`), `--jobs`, `MLSBDL01`, POSIX path safety rules, and `DirLimits`
-- [docs/compatibility.md](docs/compatibility.md) — Protocol compatibility (`0.7.1` and historical contracts)
+- [docs/compatibility.md](docs/compatibility.md) — Protocol compatibility (`0.7.2` and historical contracts)
 - [docs/matching.md](docs/matching.md) — Open-addressed weak-hash index, Pending Literal Run, and `MatchWork` v2 metering
 - [docs/resources.md](docs/resources.md) — `Limits`, `SealLimits`, `TrustKeyring`, HTTP `Range` bounds, and memory contracts
 - [docs/auto-block.md](docs/auto-block.md) — Auto block sizing (`policy v1`) rules and volume comparisons

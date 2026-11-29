@@ -408,16 +408,17 @@ fn dir_json_tree(
     input[2] == b'\xbf') else {
     raise ManifestError::InvalidJson
   }
-  @json.parse(
+  let value = @json.parse(
     text,
-    max_nesting_depth=max_depth,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
-    @json.ParseError::DepthLimitExceeded =>
-      raise ManifestError::ResourceLimit("manifest_depth")
     _ => raise ManifestError::InvalidJson
   }
+  if manifest_json_exceeds_depth(value, max_depth) {
+    raise ManifestError::ResourceLimit("manifest_depth")
+  }
+  value
 }
 
 ///|
