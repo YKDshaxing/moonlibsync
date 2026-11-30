@@ -397,4 +397,18 @@ test "dir_metadata red-team hardening: ancestor rmdir filtering cross-tree case 
     expect_meta_create_error([tricky], [], limits, "InvalidField:path")
     expect_meta_create_error([], [tricky], limits, "InvalidField:path")
   }
+
+  // 0.7.3 red-team: exact-case file<->directory replacements never emit contradictory ops
+  let m_ed_a = @moonlibsync.create_dir_metadata([], ["a"], limits)
+  let m_ex_a = @moonlibsync.create_dir_metadata(["a"], [], limits)
+  let m_ex_ab = @moonlibsync.create_dir_metadata(["a/b"], [], limits)
+  let p_dir_to_file = @moonlibsync.plan_dir_metadata(m_ed_a, m_ex_a, limits)
+  assert_eq(p_dir_to_file.chmod_exec, ["a"])
+  assert_eq(p_dir_to_file.rmdir_empty, [])
+  let p_file_to_dir = @moonlibsync.plan_dir_metadata(m_ex_a, m_ed_a, limits)
+  assert_eq(p_file_to_dir.mkdir_empty, ["a"])
+  assert_eq(p_file_to_dir.chmod_nonexec, [])
+  let p_file_to_parent = @moonlibsync.plan_dir_metadata(m_ex_a, m_ex_ab, limits)
+  assert_eq(p_file_to_parent.chmod_exec, ["a/b"])
+  assert_eq(p_file_to_parent.chmod_nonexec, [])
 }

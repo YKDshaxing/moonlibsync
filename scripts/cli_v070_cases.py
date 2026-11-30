@@ -154,10 +154,13 @@ def exercise(root, case, report, _links):
                 self.send_header('Content-Length', '0')
                 self.send_header('Connection', 'close')
                 self.end_headers()
-            elif self.path in ('/new.bin', '/new-full200.bin', '/bad-range.bin', '/missing-cr.bin', '/gzip-ce.bin', '/tampered.bin', '/status500.bin'):
+            elif self.path in ('/new.bin', '/new-full200.bin', '/bad-range.bin', '/missing-cr.bin', '/gzip-ce.bin', '/tampered.bin', '/status500.bin', '/identity-ce.bin', '/?q=1'):
                 record_stat(self.path, 0)
+                assert self.headers.get('Accept-Encoding', '').lower() == 'identity', self.headers.get('Accept-Encoding')
                 self.send_response(200)
                 self.send_header('Content-Length', str(len(new_data)))
+                if self.path == '/identity-ce.bin':
+                    self.send_header('Content-Encoding', 'identity')
                 self.send_header('Accept-Ranges', 'bytes')
                 self.send_header('Connection', 'close')
                 self.end_headers()
@@ -230,7 +233,8 @@ def exercise(root, case, report, _links):
                 self.end_headers()
                 self.wfile.write(new_data)
                 return
-            if self.path in ('/new.bin', '/bad-range.bin', '/missing-cr.bin', '/gzip-ce.bin', '/tampered.bin'):
+            if self.path in ('/new.bin', '/bad-range.bin', '/missing-cr.bin', '/gzip-ce.bin', '/tampered.bin', '/identity-ce.bin', '/?q=1'):
+                assert self.headers.get('Accept-Encoding', '').lower() == 'identity', self.headers.get('Accept-Encoding')
                 rng = self.headers.get('Range')
                 if rng:
                     m = re.fullmatch(r'bytes=(\d+)-(\d+)', rng.strip())
@@ -254,6 +258,9 @@ def exercise(root, case, report, _links):
                     self.send_response(206)
                     if self.path == '/bad-range.bin':
                         self.send_header('Content-Range', f'bytes 0-10/{len(new_data)}')
+                    elif self.path == '/identity-ce.bin':
+                        self.send_header('Content-Range', f'BYTES {start}-{end}/{len(new_data)}')
+                        self.send_header('Content-Encoding', 'identity')
                     elif self.path != '/missing-cr.bin':
                         self.send_header('Content-Range', f'bytes {start}-{end}/{len(new_data)}')
                     if self.path == '/gzip-ce.bin':
@@ -500,13 +507,40 @@ def exercise(root, case, report, _links):
         assert not (root / 'v071-tamper-nosig.bin').exists()
 
         redir_out = root / 'v071-redir-ok.bin'
-        run(
+        redir_p = run(
             'fetch-sync/redirect-302-and-307-ok',
-            ['fetch-sync', f'{base_url}/redir.bin', '--basis', old_file, '--sig-url', f'{base_url}/redir-sig.sig', '-o', redir_out],
+            ['fetch-sync', f'{base_url}/redir.bin', '--basis', old_file, '--sig-url', f'{base_url}/redir-sig.sig', '-o', redir_out, '--json'],
             watch=[old_file],
             output=redir_out,
+            text=True,
         )
         assert redir_out.read_bytes() == new_data
+        # 0.7.3: http_requests includes redirect hops (2 sig GETs + 2 HEADs + 1 Range GET = 5)
+        assert json.loads(redir_p.stdout.decode('utf-8'))['http_requests'] == 5
+
+        # 0.7.3: explicit Content-Encoding: identity, uppercase BYTES Content-Range, #fragment & ?query normalization
+        id_out = root / 'v073-identity-ce.bin'
+        run(
+            'fetch-sync/identity-ce-and-fragment',
+            ['fetch-sync', f'{base_url}/identity-ce.bin#sec1', '--basis', old_file, '--sig', new_sig, '-o', id_out],
+            watch=[old_file, new_sig],
+            output=id_out,
+        )
+        assert id_out.read_bytes() == new_data
+        q_out = root / 'v073-query-no-slash.bin'
+        run(
+            'fetch-sync/query-without-slash',
+            ['fetch-sync', f'{base_url}?q=1#frag', '--basis', old_file, '--sig', new_sig, '-o', q_out],
+            watch=[old_file, new_sig],
+            output=q_out,
+        )
+        assert q_out.read_bytes() == new_data
+        run(
+            'fetch-sync/reject-userinfo',
+            ['fetch-sync', f'http://user:pass@127.0.0.1:{port}/new.bin', '--basis', old_file, '--sig', new_sig, '-o', root / 'v073-userinfo.bin'],
+            2,
+            contains='usage:',
+        )
 
         run(
             'fetch-sync/reject-redirect-loop',
@@ -776,6 +810,49 @@ def exercise(root, case, report, _links):
         contains='quorum_not_met',
     )
     assert not d_out_fail.exists()
+
+    # 6b. 0.7.3: dir-apply --save-rollback under asymmetric max-old/max-new limits & tight max-signature-bytes fallback
+    rb_b1 = root / 'v073-rb-basis-grow'
+    rb_t1 = root / 'v073-rb-target-grow'
+    rb_b1.mkdir(); rb_t1.mkdir()
+    (rb_b1 / 'grow.bin').write_bytes(b'A' * 100)
+    (rb_t1 / 'grow.bin').write_bytes(b'B' * 4096)
+    rb_s1 = root / 'v073-rb-s1.json'; rb_sigs1 = root / 'v073-rb-sigs1'; rb_arch1 = root / 'v073-rb-a1.mbundle'
+    run('rb-asym/snap1', ['dir-snapshot', rb_b1, rb_s1], output=rb_s1)
+    run('rb-asym/sigs1', ['dir-signatures', rb_b1, rb_s1, rb_sigs1], output=rb_sigs1)
+    run('rb-asym/pack1', ['dir-pack', rb_s1, rb_sigs1, rb_t1, rb_arch1, '--archive'], output=rb_arch1)
+    rb_out1 = root / 'v073-rb-out1'; rb_save1 = root / 'v073-rb-save1.mbundle.gz'
+    run(
+        'rb-asym/apply-grow-save-rollback',
+        ['dir-apply', rb_b1, rb_arch1, rb_out1, '--archive', '--save-rollback', rb_save1, '--streaming', '--max-old-bytes', '512', '--max-new-bytes', '8192', '--max-output-bytes', '8192'],
+        output=rb_out1,
+    )
+    assert (rb_out1 / 'grow.bin').read_bytes() == b'B' * 4096 and rb_save1.is_file()
+    rb_rest1 = root / 'v073-rb-rest1'
+    run('rb-asym/apply-saved-rollback-grow', ['dir-apply', rb_out1, rb_save1, rb_rest1, '--archive', '--gzip'], output=rb_rest1)
+    assert (rb_rest1 / 'grow.bin').read_bytes() == b'A' * 100
+
+    rb_b2 = root / 'v073-rb-basis-shrink'
+    rb_t2 = root / 'v073-rb-target-shrink'
+    rb_b2.mkdir(); rb_t2.mkdir()
+    (rb_b2 / 'shrink.bin').write_bytes(b'C' * 4096)
+    (rb_b2 / 'deleted.bin').write_bytes(b'D' * 4096)
+    (rb_t2 / 'shrink.bin').write_bytes(b'E' * 100)
+    rb_s2 = root / 'v073-rb-s2.json'; rb_sigs2 = root / 'v073-rb-sigs2'; rb_arch2 = root / 'v073-rb-a2.mbundle'
+    run('rb-asym/snap2', ['dir-snapshot', rb_b2, rb_s2], output=rb_s2)
+    run('rb-asym/sigs2', ['dir-signatures', rb_b2, rb_s2, rb_sigs2, '--block-size', '4096', '--sum-size', '8', '--max-signature-bytes', '40'], output=rb_sigs2)
+    run('rb-asym/pack2', ['dir-pack', rb_s2, rb_sigs2, rb_t2, rb_arch2, '--archive', '--max-signature-bytes', '40'], output=rb_arch2)
+    rb_out2 = root / 'v073-rb-out2'; rb_save2 = root / 'v073-rb-save2.mbundle.gz'
+    run(
+        'rb-asym/apply-shrink-tight-sig-save-rollback',
+        ['dir-apply', rb_b2, rb_arch2, rb_out2, '--archive', '--save-rollback', rb_save2, '--max-old-bytes', '8192', '--max-new-bytes', '512', '--max-output-bytes', '8192', '--max-signature-bytes', '40'],
+        output=rb_out2,
+    )
+    assert (rb_out2 / 'shrink.bin').read_bytes() == b'E' * 100 and rb_save2.is_file()
+    rb_rest2 = root / 'v073-rb-rest2'
+    run('rb-asym/apply-saved-rollback-shrink', ['dir-apply', rb_out2, rb_save2, rb_rest2, '--archive', '--gzip'], output=rb_rest2)
+    assert (rb_rest2 / 'shrink.bin').read_bytes() == b'C' * 4096
+    assert (rb_rest2 / 'deleted.bin').read_bytes() == b'D' * 4096
 
     # 7. Shell completions include all 7 new commands and new flags
     new_cmds = ['compose-delta', 'range-plan', 'fetch-sync', 'x25519-keygen', 'keyring-init', 'sign-combine', 'verify-quorum']

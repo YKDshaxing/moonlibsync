@@ -1499,8 +1499,9 @@ async fn pack_rollback_update(
   payload_idx : Int32,
   new_digest : @lib.FileDigest,
   old_digest : @lib.FileDigest,
+  rev_limits : @lib.Limits,
 ) -> @lib.DirBundleAction {
-  let limits = plan.limits
+  let limits = rev_limits
   let dir_limits = plan.dir_limits
   let max_old = if dir_limits.max_file_bytes < limits.max_old_bytes {
     dir_limits.max_file_bytes
@@ -1516,10 +1517,19 @@ async fn pack_rollback_update(
   let full_rel = "payloads/" + zero_pad6(payload_idx) + ".full"
   let delta_dst = join_rel_posix(rb_staging, delta_rel)
   let full_dst = join_rel_posix(rb_staging, full_rel)
-  let block_len = @lib.recommend_block_len(new_digest.byte_length, 32L, limits) catch {
+  let block_len_opt : Int64? = Some(
+    @lib.recommend_block_len(new_digest.byte_length, 32L, limits),
+  ) catch {
+    @lib.SyncError::LimitExceeded => None
     error => raise @lib.ManifestError::Core(error)
   }
-  let opts : @lib.SignatureOptions = { block_len, strong_sum_len: 32L, }
+  let opts : @lib.SignatureOptions = match block_len_opt {
+    Some(block_len) => { block_len, strong_sum_len: 32L, }
+    None => {
+      stream_copy_verified_file(old_src, full_dst, old_digest, max_new, "basis")
+      return UpdateFull(full_rel, new_digest, old_digest)
+    }
+  }
   if plan.streaming {
     let new_file = open_regular_input(new_src)
     defer new_file.close()
@@ -1527,33 +1537,49 @@ async fn pack_rollback_update(
     guard new_size == new_digest.byte_length else {
       raise @lib.ManifestError::BindingMismatch("basis_length")
     }
-    let sig_hasher = @lib.SignatureHasher::new(opts, limits) catch {
-      error => raise @lib.ManifestError::Core(error)
-    }
-    let new_sha = @lib.Sha256Hasher::new(max_old)
-    let sig_buf = @buffer.Buffer(capacity=256)
-    sig_buf.write_bytesview(sig_hasher.take_ready())
-    stream_open_chunks(new_file, new_src, new_size, chunk => {
-      new_sha.update(chunk)
-      sig_hasher.update(chunk) catch {
+    let sig_prep_opt : (@lib.FileDigest, @lib.PreparedSignature)? = try {
+      let sig_hasher = @lib.SignatureHasher::new(opts, limits) catch {
         error => raise @lib.ManifestError::Core(error)
       }
+      let new_sha = @lib.Sha256Hasher::new(max_old)
+      let sig_buf = @buffer.Buffer(capacity=256)
       sig_buf.write_bytesview(sig_hasher.take_ready())
-    })
-    sig_buf.write_bytesview(
-      sig_hasher.finish() catch {
+      stream_open_chunks(new_file, new_src, new_size, chunk => {
+        new_sha.update(chunk)
+        sig_hasher.update(chunk) catch {
+          error => raise @lib.ManifestError::Core(error)
+        }
+        sig_buf.write_bytesview(sig_hasher.take_ready())
+      })
+      sig_buf.write_bytesview(
+        sig_hasher.finish() catch {
+          error => raise @lib.ManifestError::Core(error)
+        },
+      )
+      guard new_sha.finish().sha256 == new_digest.sha256 else {
+        raise @lib.ManifestError::BindingMismatch("basis_sha256")
+      }
+      let sig_bytes = sig_buf.to_bytes()
+      let sig_sha = @lib.Sha256Hasher::new(limits.max_signature_bytes)
+      sig_sha.update(sig_bytes[:])
+      let sig_digest = sig_sha.finish()
+      let prepared = @lib.prepare_signature(sig_bytes, limits) catch {
         error => raise @lib.ManifestError::Core(error)
-      },
-    )
-    guard new_sha.finish().sha256 == new_digest.sha256 else {
-      raise @lib.ManifestError::BindingMismatch("basis_sha256")
+      }
+      Some((sig_digest, prepared))
+    } catch {
+      @lib.ManifestError::Core(@lib.SyncError::LimitExceeded)
+      | @lib.ManifestError::ResourceLimit(_) => None
+      error => raise error
     }
-    let sig_bytes = sig_buf.to_bytes()
-    let sig_sha = @lib.Sha256Hasher::new(limits.max_signature_bytes)
-    sig_sha.update(sig_bytes[:])
-    let sig_digest = sig_sha.finish()
-    let prepared = @lib.prepare_signature(sig_bytes, limits) catch {
-      error => raise @lib.ManifestError::Core(error)
+    let (sig_digest, prepared) = match sig_prep_opt {
+      Some(pair) => pair
+      None => {
+        stream_copy_verified_file(
+          old_src, full_dst, old_digest, max_new, "basis",
+        )
+        return UpdateFull(full_rel, new_digest, old_digest)
+      }
     }
     let old_file = open_regular_input(old_src)
     defer old_file.close()
@@ -1648,34 +1674,48 @@ async fn pack_rollback_update(
   } else {
     let new_bytes = bounded_read(new_src, max_old)
     let old_bytes = bounded_read(old_src, max_new)
-    let sig_bytes = @lib.signature(new_bytes, opts, limits) catch {
-      error => raise @lib.ManifestError::Core(error)
+    let sig_info_opt : (Bytes, @lib.BasisInfo)? = try {
+      let sig_bytes = @lib.signature(new_bytes, opts, limits) catch {
+        error => raise @lib.ManifestError::Core(error)
+      }
+      let info = @lib.create_basis_info(new_bytes, sig_bytes, limits)
+      Some((sig_bytes, info))
+    } catch {
+      @lib.ManifestError::Core(@lib.SyncError::LimitExceeded)
+      | @lib.ManifestError::ResourceLimit(_) => None
+      error => raise error
     }
-    let info = @lib.create_basis_info(new_bytes, sig_bytes, limits)
-    let cand_opt : Bytes? = Some(@lib.delta(sig_bytes, old_bytes, limits)) catch {
-      @lib.SyncError::LimitExceeded => None
-      error => raise @lib.ManifestError::Core(error)
-    }
-    match cand_opt {
-      Some(cand) => {
-        let um_opt : @lib.UpdateManifest? = Some(
-          @lib.create_update_manifest(info, sig_bytes, old_bytes, cand, limits),
-        ) catch {
-          @lib.ManifestError::ResourceLimit(_)
-          | @lib.ManifestError::Core(@lib.SyncError::LimitExceeded) => None
-          error => raise error
+    match sig_info_opt {
+      Some((sig_bytes, info)) => {
+        let cand_opt : Bytes? = Some(@lib.delta(sig_bytes, old_bytes, limits)) catch {
+          @lib.SyncError::LimitExceeded => None
+          error => raise @lib.ManifestError::Core(error)
         }
-        match um_opt {
-          Some(um) =>
-            if um.delta.byte_length < um.result.byte_length {
-              @fs.write_binary(
-                delta_dst,
-                cand[:],
-                create_mode=CreateNew,
-                permission=0o600,
-              )
-              return UpdateDelta(delta_rel, um)
+        match cand_opt {
+          Some(cand) => {
+            let um_opt : @lib.UpdateManifest? = Some(
+              @lib.create_update_manifest(
+                info, sig_bytes, old_bytes, cand, limits,
+              ),
+            ) catch {
+              @lib.ManifestError::ResourceLimit(_)
+              | @lib.ManifestError::Core(@lib.SyncError::LimitExceeded) => None
+              error => raise error
             }
+            match um_opt {
+              Some(um) =>
+                if um.delta.byte_length < um.result.byte_length {
+                  @fs.write_binary(
+                    delta_dst,
+                    cand[:],
+                    create_mode=CreateNew,
+                    permission=0o600,
+                  )
+                  return UpdateDelta(delta_rel, um)
+                }
+              None => ()
+            }
+          }
           None => ()
         }
       }
@@ -1755,10 +1795,20 @@ async fn build_rollback_archive_to_temp(
 ) -> String {
   let limits = plan.limits
   let dir_limits = plan.dir_limits
-  let max_new = if dir_limits.max_file_bytes < limits.max_new_bytes {
+  let rev_limits : @lib.Limits = {
+    ..limits,
+    max_old_bytes: limits.max_new_bytes,
+    max_new_bytes: limits.max_old_bytes,
+    max_output_bytes: if limits.max_output_bytes < limits.max_old_bytes {
+      limits.max_old_bytes
+    } else {
+      limits.max_output_bytes
+    },
+  }
+  let max_new = if dir_limits.max_file_bytes < rev_limits.max_new_bytes {
     dir_limits.max_file_bytes
   } else {
-    limits.max_new_bytes
+    rev_limits.max_new_bytes
   }
   let seen_new : Map[String, String] = Map([])
   let new_entries : Array[@lib.DirEntry] = []
@@ -1870,7 +1920,7 @@ async fn build_rollback_archive_to_temp(
         let new_src = resolve_safe_regular_under(staging_out, act.path)
         let old_src = resolve_safe_regular_under(basis_dir, act.path)
         let action = pack_rollback_update(
-          plan, new_src, old_src, rb_staging, payload_idx, b, t,
+          plan, new_src, old_src, rb_staging, payload_idx, b, t, rev_limits,
         )
         payload_idx = payload_idx + 1
         rb_entries.push({ path: act.path, action, })
@@ -1878,7 +1928,7 @@ async fn build_rollback_archive_to_temp(
     }
   }
   let rb_manifest = @lib.create_dir_bundle_manifest(
-    rb_entries, dir_limits, limits,
+    rb_entries, dir_limits, rev_limits,
   )
   let rb_file = @fs.open(
     rb_tmp,
@@ -1892,7 +1942,7 @@ async fn build_rollback_archive_to_temp(
   write_bundle_archive_into_open_file(
     true,
     dir_limits,
-    limits,
+    rev_limits,
     rb_staging,
     rb_manifest,
     rb_file,

@@ -4,6 +4,27 @@ All notable changes to **MoonLibSync** (`YKDshaxing/moonlibsync`) are documented
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.3] - 2026-11-30
+
+### Fixed (Red-Team Adversarial Hardening)
+- **`fetch-sync` HTTP Wire Compliance & URL Normalization (`cmd/moonlibsync/range_cli.mbt`, `cmd/moonlibsync/args.mbt`)**:
+  - Passed `Accept-Encoding: identity` in per-request `extra_headers` for every `HEAD`, `--sig-url` `GET`, and `Range` `GET` (preventing `@http.Client` default-header stripping from advertising `Accept-Encoding: gzip,identity` and breaking on RFC 9110 `Content-Encoding: identity` or gzip-negotiating servers).
+  - Normalized initial `fetch-sync` URL and `--sig-url` identically to redirects (stripping `#fragment`, rewriting `http://host?query` to `http://host/?query`, and rejecting `@` userinfo as exit-code-`2` usage errors).
+  - Included redirect hops in `--json` `http_requests` totals and made `Content-Range` unit matching case-insensitive per RFC 9110 §14.1 (`bytes`/`BYTES`).
+- **`dir-apply --save-rollback` Reverse Limit Symmetry & Fallback (`cmd/moonlibsync/dir_bundle.mbt`)**:
+  - Swapped `max_old_bytes` / `max_new_bytes` (and ensured `max_output_bytes >= max_old_bytes`) when constructing rollback archives (`OUT_DIR -> BASIS_DIR`), matching `reverse-delta` under asymmetric `--max-old-bytes` / `--max-new-bytes` budgets.
+  - Added graceful fallback to `UpdateFull` when reverse signature sizing or generation exceeds tight `--max-signature-bytes` budgets.
+- **Core Directory Sync & Metadata Edge-Case Hardening (`dir_sync.mbt`, `dir_metadata.mbt`)**:
+  - Added explicit `is_valid_utf16` surrogate-pair validation in `validate_dir_path` and `validate_exclude_pattern` before `@utf8.encode`, eliminating uncatchable Native/Wasm-GC aborts and JS U+FFFD silent corruption on lone UTF-16 surrogates.
+  - Closed cross-tree file-vs-directory ASCII case-folding collisions across `plan_dir_sync*`, `validate_sync_plan`, `validate_dir_bundle_entries`, and `validate_dir_verify_report`.
+  - Hardened `validate_sync_plan` to verify `CopyFromBasis(source_path)` references an existing basis entry with matching digest, and hardened `validate_dir_bundle_entries` to check `CopyFromBasis`/`UpdateDeltaFrom` `source_path` and ancestors for ASCII case collisions.
+  - Filtered `plan_dir_metadata` so exact-case file↔directory replacements never emit contradictory `chmod_exec + rmdir_empty` or `chmod_nonexec + mkdir_empty` actions.
+- **JS/TS SDK & Verification Tooling (`js/index.js`, `examples/streaming/run-node.mjs`, `scripts/check_prepared_interface.py`)**:
+  - Updated `ed25519Verify` in `js/index.js` to accept TypeScript-valid 6-field `PublisherSignature` objects (defaulting optional `schema_version` / `kind`) and normalize uppercase hex in `trustedPublicKeys`.
+  - Fixed `examples/streaming/run-node.mjs` to resolve absolute `MOONLIBSYNC_BUILD_DIR` paths with `path.resolve`, and updated `scripts/check_prepared_interface.py` to fall back to `~/.moon` when `MOON_HOME` is unset.
+- **Compatibility**: Zero public API (`.mbti`) changes; locked `moonc v1.0.0-rc1+3c0520448` and all 4 dependencies unchanged; protected `_build/release-0.7.2` as read-only evidence.
+- **Verification**: **252** core + **13** compress + **20** crypto tests × 3 targets (`--deny-warn`), **58** Native CLI unit tests, **801** Windows/NTFS CLI integration cases (**825** on Linux/ext4 with `0 unsupported`), `WEB_DEMO_OK exports=37`, and `JS_SDK_OK`.
+
 ## [0.7.2] - 2026-11-29
 
 ### Changed & Fixed

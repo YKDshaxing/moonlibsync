@@ -1533,6 +1533,16 @@ const upperKr = client.createTrustKeyring(
 assert.equal(upperKr.trustedCount, 2);
 assert.deepEqual([...upperKr.keyIds].sort(), [kpA.keyId, kpB.keyId].sort());
 
+// 0.7.3 Red-Team: ed25519Verify accepts 6-field PublisherSignature object & uppercase trustedPublicKeys
+const { schema_version: _sv, kind: _k, ...sixFieldSig } = signed.signature;
+const verifySixFieldUpper = client.ed25519Verify(
+  sixFieldSig,
+  [kpA.publicKeyHex.toUpperCase()],
+  signedPayload,
+);
+assert.equal(verifySixFieldUpper.verified, true);
+assert.equal(verifySixFieldUpper.keyId, kpA.keyId);
+
 const upperRangePlanArtifact = client.inspectArtifact(
   enc.encode(
     JSON.stringify({

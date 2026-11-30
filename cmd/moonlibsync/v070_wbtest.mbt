@@ -983,7 +983,7 @@ async test "cli v070 completions emit all 35 commands and v070 flags for bash zs
       out.write_string(@utf8.decode(b))
     })
     let text = out.to_string()
-    assert_true(text.contains("0.7.2"))
+    assert_true(text.contains("0.7.3"))
     for cmd in all_35 {
       assert_true(text.contains(cmd))
     }
@@ -1141,4 +1141,29 @@ test "cli v071 resolve_redirect_url validates schemes downgrades and relative pa
     }
     assert_true(rejected)
   }
+  // 0.7.3 red-team: initial URL normalization, userinfo rejection, identity header, case-insensitive Content-Range
+  assert_eq(
+    normalize_initial_http_url("http://127.0.0.1:8080/a.bin#frag"),
+    "http://127.0.0.1:8080/a.bin",
+  )
+  assert_eq(
+    normalize_initial_http_url("http://127.0.0.1:8080?q=1#frag"),
+    "http://127.0.0.1:8080/?q=1",
+  )
+  let userinfo_usage = try {
+    validate_http_url("http://user:pass@127.0.0.1:8080/a", "URL")
+    false
+  } catch {
+    Usage(_) => true
+    _ => false
+  }
+  assert_true(userinfo_usage)
+  let id_hdrs = identity_extra_headers(
+    Map([(@http.CaseInsensitiveString("Range"), "bytes=0-3")]),
+  )
+  assert_eq(
+    id_hdrs.get(@http.CaseInsensitiveString("Accept-Encoding")),
+    Some("identity"),
+  )
+  validate_content_range("BYTES 0-15/64", 0L, 16L, 64L)
 }

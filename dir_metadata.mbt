@@ -319,10 +319,17 @@ pub fn plan_dir_metadata(
   check_cross_tree_dir_case(b_exec_dirs, t_empty_dirs, "path_collision")
   check_cross_tree_dir_case(b_empty_dirs, t_exec_dirs, "path_collision")
 
-  let (chmod_exec, chmod_nonexec) = sorted_string_diff(
+  let (chmod_exec, raw_chmod_nonexec) = sorted_string_diff(
     basis.executable_paths,
     target.executable_paths,
   )
+  let chmod_nonexec : Array[String] = []
+  for p in raw_chmod_nonexec {
+    let lower = ascii_lower(p)
+    if !t_empty_dirs.contains(lower) && !t_exec_dirs.contains(lower) {
+      chmod_nonexec.push(p)
+    }
+  }
   let (mkdir_empty, raw_rmdir_empty) = sorted_string_diff(
     basis.empty_dirs,
     target.empty_dirs,
@@ -330,7 +337,9 @@ pub fn plan_dir_metadata(
   let rmdir_empty : Array[String] = []
   for d in raw_rmdir_empty {
     let lower = ascii_lower(d)
-    if !t_empty_dirs.contains(lower) && !t_exec_dirs.contains(lower) {
+    if !t_empty_dirs.contains(lower) &&
+      !t_exec_dirs.contains(lower) &&
+      !t_exec.contains(lower) {
       rmdir_empty.push(d)
     }
   }

@@ -19,7 +19,7 @@ for target in ('native','js','wasm-gc'):
     for name,source in sources.items():
         path=OUT/(name+'.mbt');path.write_text(source+'\n',encoding='utf8')
         command=['moonc','check',str(path),'-i',str(build/target/'debug/check/moonlibsync.mi')+':lib',
-                 '-pkg','audit/encapsulation','-std-path',str(Path(os.environ['MOON_HOME'])/'lib/core/_build'/target/'release/bundle'),
+                 '-pkg','audit/encapsulation','-std-path',str(Path(os.environ.get('MOON_HOME',str(Path.home()/'.moon')))/'lib/core/_build'/target/'release/bundle'),
                  '-target',target,'-no-mi']
         p=subprocess.run(command,cwd=OUT,capture_output=True,text=True,encoding='utf8')
         diagnostic=p.stdout+p.stderr

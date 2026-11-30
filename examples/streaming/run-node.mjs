@@ -7,12 +7,12 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
 const buildDir = process.env.MOONLIBSYNC_BUILD_DIR || '_build';
+const resolvedBuildDir = path.resolve(root, buildDir);
 const rebuild = process.argv.includes('--rebuild');
 const candidates = [
-  path.join(root, buildDir, 'js', 'debug', 'build', 'examples', 'streaming', 'streaming.js'),
+  path.join(resolvedBuildDir, 'js', 'debug', 'build', 'examples', 'streaming', 'streaming.js'),
   path.join(
-    root,
-    buildDir,
+    resolvedBuildDir,
     'js',
     'debug',
     'build',

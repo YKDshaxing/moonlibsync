@@ -112,7 +112,7 @@ const I18N = {
     expectedCol: '预期基线 (Expected)',
     actualCol: '实测目录 (Actual)',
     issueKindCol: '漂移类型',
-    engineReady: 'MoonBit 纯 JS 引擎已就绪（v0.7.2 · 零后端 · 零 C FFI · 37 项核心导出）',
+    engineReady: 'MoonBit 纯 JS 引擎已就绪（v0.7.3 · 零后端 · 零 C FFI · 37 项核心导出）',
     workerBadgeActive: 'Web Worker 后台线程',
     workerBadgeFallback: '主线程回退模式',
     engineMissing: '未找到已编译模块 web-demo.js。请先在仓库根目录运行 moon build examples/web-demo --target js 并通过本地 HTTP 服务访问。',
@@ -336,7 +336,7 @@ const I18N = {
     expectedCol: 'Expected Baseline',
     actualCol: 'Actual Observed',
     issueKindCol: 'Drift Kind',
-    engineReady: 'MoonBit pure-JS engine ready (v0.7.2 · zero backend · zero C FFI · 37 core exports)',
+    engineReady: 'MoonBit pure-JS engine ready (v0.7.3 · zero backend · zero C FFI · 37 core exports)',
     workerBadgeActive: 'Web Worker Thread',
     workerBadgeFallback: 'Main-Thread Fallback',
     engineMissing: 'Compiled web-demo.js not found. Run "moon build examples/web-demo --target js" and serve the repo root over HTTP.',
@@ -2630,7 +2630,7 @@ inspectSampleSealBtn.addEventListener('click', async () => {
   try {
     const mod = await loadEngine();
     const enc = new TextEncoder();
-    const plain = enc.encode('MoonLibSync 0.7.2 sample MLSENC01 authenticated stream container');
+    const plain = enc.encode('MoonLibSync 0.7.3 sample MLSENC01 authenticated stream container');
     const salt = new Uint8Array(16);
     crypto.getRandomValues(salt);
     const nonce = new Uint8Array(12);
@@ -2666,7 +2666,7 @@ inspectSampleEnvelopeBtn.addEventListener('click', async () => {
     ]);
     const sealed = JSON.parse(
       await mod.seal_envelope_json(
-        enc.encode('MoonLibSync 0.7.2 sample MLSENC02 multi-recipient envelope'),
+        enc.encode('MoonLibSync 0.7.3 sample MLSENC02 multi-recipient envelope'),
         JSON.stringify([alice.public_key_hex, bob.public_key_hex]),
         randHex(32),
         randHex(32),
@@ -2721,7 +2721,7 @@ inspectSamplePubSigBtn.addEventListener('click', async () => {
     const mod = await loadEngine();
     const seed = new Uint8Array(32);
     crypto.getRandomValues(seed);
-    const payload = new TextEncoder().encode('MoonLibSync 0.7.2 sample release payload');
+    const payload = new TextEncoder().encode('MoonLibSync 0.7.3 sample release payload');
     const signed = JSON.parse(await mod.ed25519_sign_bytes_json(seed, payload));
     if (!signed.ok) {
       inspectResultsEl.innerHTML = `<div class="card err-card"><strong>Sign Error:</strong> <code>${escapeHtml(signed.error || 'SignFailed')}</code></div>`;
@@ -3258,7 +3258,7 @@ function makeSampleRawFiles() {
     Array.from({ length: 60 }, (_, i) => `- v0.5.${i}: deterministic streaming check #${i}\n`).join('');
   const basisFiles = [
     make('.git/HEAD', 'ref: refs/heads/main\n'),
-    make('README.md', '# MoonLibSync 0.7.2\n'),
+    make('README.md', '# MoonLibSync 0.7.3\n'),
     make('assets/logo.svg', '<svg viewBox="0 0 28 28">v1</svg>'),
     make('assets/manual-v1.txt', movedManual),
     make('cache/session.tmp', 'temporary scratch data'),
@@ -3268,17 +3268,18 @@ function makeSampleRawFiles() {
   ];
   const targetFiles = [
     make('.git/HEAD', 'ref: refs/heads/release-0.7\n'),
-    make('README.md', '# MoonLibSync 0.7.2\n'),
+    make('README.md', '# MoonLibSync 0.7.3\n'),
     make('assets/logo.svg', '<svg viewBox="0 0 28 28">v2-updated-vector</svg>'),
     make('cache/session.tmp', 'temporary scratch data v2'),
-    make('src/engine.mbt', 'pub fn delta() { ... }\n'.repeat(220) + '// v0.7.2 MoonBit 1.0.0-rc1 + range-sync + compose + crypto\n'),
+    make('src/engine.mbt', 'pub fn delta() { ... }\n'.repeat(220) + '// v0.7.3 red-team hardened + MoonBit 1.0.0-rc1\n'),
     make('docs/manual.txt', movedManual),
     make(
       'docs/changelog.md',
       changelogBase +
         '- v0.7.0: HTTP Range pull, delta composition, Zlib, X25519 MLSENC02, and M-of-N quorum!\n' +
         '- v0.7.1: fetch-sync mandatory .sig checksum verification and bounded safe 3xx redirects.\n' +
-        '- v0.7.2: upgraded locked toolchain to MoonBit 1.0.0-rc1+3c0520448 with zero warnings across all targets.\n',
+        '- v0.7.2: upgraded locked toolchain to MoonBit 1.0.0-rc1+3c0520448 with zero warnings across all targets.\n' +
+        '- v0.7.3: red-team bug fixes for fetch-sync identity headers, rollback limits, UTF-16 surrogates, and directory/SDK edge cases.\n',
     ),
     make('compress/gzip.mbt', 'pub fn compress_gzip() {}\n'.repeat(30)),
   ];
@@ -3858,7 +3859,7 @@ aeadModeSelect.addEventListener('change', () => {
   if (aeadModeSelect.value === 'raw-key' && !/^[0-9a-fA-F]{64}$/.test(aeadSecretInput.value.trim())) {
     aeadSecretInput.value = generateRandomRawKeyHex();
   } else if (aeadModeSelect.value === 'argon2id' && /^[0-9a-fA-F]{64}$/.test(aeadSecretInput.value.trim())) {
-    aeadSecretInput.value = 'moonlibsync-070-browser-passphrase';
+    aeadSecretInput.value = 'moonlibsync-073-browser-passphrase';
   }
 });
 

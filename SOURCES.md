@@ -1,5 +1,9 @@
 # 来源与固定版本
 
+## 0.7.3 增量说明
+
+- 针对红队对抗审计发现的 10 项边界缺陷进行纯原创 LGPL-2.1-or-later 精确修复：`cmd/moonlibsync/range_cli.mbt` / `args.mbt`（每次 HTTP 请求显式 `extra_headers` `Accept-Encoding: identity`、初始 URL 规范化、重定向计数与大小写无关 `Content-Range`）、`cmd/moonlibsync/dir_bundle.mbt`（`dir-apply --save-rollback` 反向交换 `max_old_bytes`/`max_new_bytes` 与签名超限回退 `UpdateFull`）、`dir_sync.mbt`（UTF-16 孤立代理项前置校验、跨树文件/目录大小写冲突与 `CopyFromBasis` 源校验）、`dir_metadata.mbt`（同名文件↔目录替换去重矛盾动作）、`js/index.js`、`examples/streaming/run-node.mjs` 与 `scripts/check_prepared_interface.py`；工具链锁（`1.0.0-rc1+3c0520448`）、4 项依赖锁与全部 `.mbti` 保持零变更。
+
 ## 0.7.2 增量说明
 
 - 将 `toolchain.lock.json` 升级至官方固定版本 `1.0.0-rc1+3c0520448`（`2026-11-26`、`moon 0.1.20261126`、`moonrun 0.1.20261126`），并核对配套 `moonbitlang/core` 的 `LICENSE` / `NOTICE` 与 `licenses/MoonBit-core-LICENSE`、`licenses/MoonBit-core-NOTICE` 逐字节一致；`dependencies.lock.json`（`mooncrypt@0.4.5` 等 4 项依赖）不变。

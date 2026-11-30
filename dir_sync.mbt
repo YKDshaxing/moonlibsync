@@ -211,11 +211,40 @@ fn is_windows_reserved_segment(seg : String) -> Bool {
 }
 
 ///|
+/// Reject unpaired UTF-16 surrogate code units (`0xD800..0xDFFF`) before calling
+/// `@utf8.encode`, preventing uncatchable aborts on Native/Wasm-GC and silent
+/// U+FFFD replacement on JS.
+fn is_valid_utf16(text : String) -> Bool {
+  let n = text.length()
+  let mut i = 0
+  while i < n {
+    let unit = text[i].to_int()
+    if unit >= 0xd800 && unit <= 0xdbff {
+      if i + 1 >= n {
+        return false
+      }
+      let next = text[i + 1].to_int()
+      if next < 0xdc00 || next > 0xdfff {
+        return false
+      }
+      i = i + 2
+    } else if unit >= 0xdc00 && unit <= 0xdfff {
+      return false
+    } else {
+      i = i + 1
+    }
+  }
+  true
+}
+
+///|
 fn validate_dir_path(
   path : String,
   limits : DirLimits,
 ) -> Unit raise ManifestError {
-  guard path.length() > 0 else { raise ManifestError::InvalidField("path") }
+  guard path.length() > 0 && is_valid_utf16(path) else {
+    raise ManifestError::InvalidField("path")
+  }
   let utf8_len = @utf8.encode(path).length().to_int64()
   guard utf8_len > 0L && utf8_len <= limits.max_path_bytes else {
     raise ManifestError::ResourceLimit("path_bytes")
@@ -510,6 +539,8 @@ fn validate_sync_plan(
   let seen_lower : Map[String, String] = Map([])
   let basis_paths : Array[String] = []
   let target_paths : Array[String] = []
+  let basis_digests : Map[String, FileDigest] = Map([])
+  let copy_sources : Array[(String, FileDigest)] = []
   let mut unchanged = 0L
   let mut add = 0L
   let mut update = 0L
@@ -541,6 +572,7 @@ fn validate_sync_plan(
         }
         basis_paths.push(action.path)
         target_paths.push(action.path)
+        basis_digests[action.path] = b
         unchanged = unchanged + 1L
       }
       AddFull => {
@@ -563,6 +595,7 @@ fn validate_sync_plan(
         }
         basis_paths.push(action.path)
         target_paths.push(action.path)
+        basis_digests[action.path] = b
         update = update + 1L
         transfer_upper = checked_add_i64(transfer_upper, t.byte_length)
       }
@@ -572,6 +605,7 @@ fn validate_sync_plan(
         }
         validate_file_digest(b, 0L, limits.max_file_bytes, "basis")
         basis_paths.push(action.path)
+        basis_digests[action.path] = b
         del = del + 1L
       }
       CopyFromBasis(source_path) => {
@@ -590,10 +624,12 @@ fn validate_sync_plan(
               raise ManifestError::BindingMismatch("update_digest")
             }
             basis_paths.push(action.path)
+            basis_digests[action.path] = b
           }
           None => ()
         }
         target_paths.push(action.path)
+        copy_sources.push((source_path, t))
         copy_from_basis = copy_from_basis + 1L
       }
     }
@@ -602,9 +638,25 @@ fn validate_sync_plan(
     target_paths.length().to_int64() <= limits.max_entries else {
     raise ManifestError::ResourceLimit("dir_entries")
   }
-  let (_, basis_dirs) = validate_tree_paths(basis_paths, "path_collision")
-  let (_, target_dirs) = validate_tree_paths(target_paths, "path_collision")
+  let (basis_files, basis_dirs) = validate_tree_paths(
+    basis_paths, "path_collision",
+  )
+  let (target_files, target_dirs) = validate_tree_paths(
+    target_paths, "path_collision",
+  )
   check_cross_tree_dir_case(basis_dirs, target_dirs, "path_collision")
+  check_cross_tree_dir_case(basis_files, target_dirs, "path_collision")
+  check_cross_tree_dir_case(target_files, basis_dirs, "path_collision")
+  for pair in copy_sources {
+    let (src_path, target_digest) = pair
+    match basis_digests.get(src_path) {
+      Some(src_digest) =>
+        if !same_digest(src_digest, target_digest) {
+          raise ManifestError::BindingMismatch("copy_digest")
+        }
+      None => raise ManifestError::InvalidField("source_path")
+    }
+  }
   guard plan.unchanged_count == unchanged &&
     plan.add_count == add &&
     plan.update_count == update &&
@@ -636,12 +688,14 @@ pub fn plan_dir_sync_with_options(
     limits,
     require_sorted=true,
   )
-  let (_, target_dirs) = validate_snapshot_entries(
+  let (target_lower, target_dirs) = validate_snapshot_entries(
     target.entries,
     limits,
     require_sorted=true,
   )
   check_cross_tree_dir_case(basis_dirs, target_dirs, "path_collision")
+  check_cross_tree_dir_case(basis_lower, target_dirs, "path_collision")
+  check_cross_tree_dir_case(target_lower, basis_dirs, "path_collision")
   for entry in target.entries {
     let lower = ascii_lower(entry.path)
     match basis_lower.get(lower) {
@@ -1366,9 +1420,85 @@ fn validate_dir_bundle_entries(
     target_paths.length().to_int64() <= dir_limits.max_entries else {
     raise ManifestError::ResourceLimit("dir_entries")
   }
-  let (_, basis_dirs) = validate_tree_paths(basis_paths, "path_collision")
-  let (_, target_dirs) = validate_tree_paths(target_paths, "path_collision")
+  let (basis_files, basis_dirs) = validate_tree_paths(
+    basis_paths, "path_collision",
+  )
+  let (target_files, target_dirs) = validate_tree_paths(
+    target_paths, "path_collision",
+  )
   check_cross_tree_dir_case(basis_dirs, target_dirs, "path_collision")
+  check_cross_tree_dir_case(basis_files, target_dirs, "path_collision")
+  check_cross_tree_dir_case(target_files, basis_dirs, "path_collision")
+  for entry in entries {
+    let src_opt : String? = match entry.action {
+      CopyFromBasis(src, _) | UpdateDeltaFrom(src, _, _) => Some(src)
+      _ => None
+    }
+    match src_opt {
+      Some(src) => {
+        let src_lower = ascii_lower(src)
+        match basis_files.get(src_lower) {
+          Some(exact) =>
+            if exact != src {
+              raise ManifestError::InvalidField("path_collision")
+            }
+          None => ()
+        }
+        match target_files.get(src_lower) {
+          Some(exact) =>
+            if exact != src {
+              raise ManifestError::InvalidField("path_collision")
+            }
+          None => ()
+        }
+        if basis_dirs.contains(src_lower) {
+          raise ManifestError::InvalidField("path_collision")
+        }
+        match target_dirs.get(src_lower) {
+          Some(exact) =>
+            if exact != src {
+              raise ManifestError::InvalidField("path_collision")
+            }
+          None => ()
+        }
+        let prefix = StringBuilder()
+        for c in src {
+          if c == '/' {
+            let dir_path = prefix.to_string()
+            let dir_lower = ascii_lower(dir_path)
+            if basis_files.contains(dir_lower) {
+              raise ManifestError::InvalidField("path_collision")
+            }
+            match basis_dirs.get(dir_lower) {
+              Some(exact) =>
+                if exact != dir_path {
+                  raise ManifestError::InvalidField("path_collision")
+                }
+              None => ()
+            }
+            match target_dirs.get(dir_lower) {
+              Some(exact) =>
+                if exact != dir_path {
+                  raise ManifestError::InvalidField("path_collision")
+                }
+              None => ()
+            }
+            match target_files.get(dir_lower) {
+              Some(exact) =>
+                if exact != dir_path {
+                  raise ManifestError::InvalidField("path_collision")
+                }
+              None => ()
+            }
+            prefix.write_char('/')
+          } else {
+            prefix.write_char(c)
+          }
+        }
+      }
+      None => ()
+    }
+  }
   let _ = validate_tree_paths(payload_paths, "payload_path_collision")
   (
     unchanged, add_full, update_delta, update_full, del, copy_from_basis, total_payload,
@@ -1675,6 +1805,9 @@ fn split_posix_path(path : String) -> Array[String] {
 
 ///|
 fn validate_exclude_pattern(pattern : String) -> Unit raise ManifestError {
+  guard is_valid_utf16(pattern) else {
+    raise ManifestError::Core(InvalidOptions("exclude"))
+  }
   let utf8_len = @utf8.encode(pattern).length()
   guard utf8_len > 0 && utf8_len <= 256 else {
     raise ManifestError::Core(InvalidOptions("exclude"))
@@ -1919,9 +2052,15 @@ fn validate_dir_verify_report(
       }
     }
   }
-  let (_, exp_dirs) = validate_tree_paths(expected_paths, "path_collision")
-  let (_, act_dirs) = validate_tree_paths(actual_paths, "path_collision")
+  let (exp_files, exp_dirs) = validate_tree_paths(
+    expected_paths, "path_collision",
+  )
+  let (act_files, act_dirs) = validate_tree_paths(
+    actual_paths, "path_collision",
+  )
   check_cross_tree_dir_case(exp_dirs, act_dirs, "path_collision")
+  check_cross_tree_dir_case(exp_files, act_dirs, "path_collision")
+  check_cross_tree_dir_case(act_files, exp_dirs, "path_collision")
   guard report.matched_count + modified + missing <= limits.max_entries &&
     report.matched_count + modified + extra <= limits.max_entries else {
     raise ManifestError::ResourceLimit("dir_entries")

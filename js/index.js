@@ -567,7 +567,12 @@ function serializeSignatureJsonInput(signatureJson) {
     typeof signatureJson === 'object' &&
     !Array.isArray(signatureJson)
   ) {
-    return stringifyJsonStrict(signatureJson, 'signatureJson');
+    const normalized = {
+      schema_version: signatureJson.schema_version ?? 1,
+      kind: signatureJson.kind ?? 'moonlibsync-signature',
+      ...signatureJson,
+    };
+    return stringifyJsonStrict(normalized, 'signatureJson');
   }
   throw new MoonLibSyncError(
     'InvalidOptions:signatureJson',
@@ -586,7 +591,12 @@ function serializeTrustedPublicKeys(trustedPublicKeys) {
   for (let i = 0; i < trustedPublicKeys.length; i++) {
     const key = trustedPublicKeys[i];
     if (typeof key === 'string') {
-      normalized[i] = key;
+      normalized[i] = assertHexBytesString(
+        key,
+        `trustedPublicKeys[${i}]`,
+        32,
+        'InvalidFormat:trusted_pubkeys',
+      ).toLowerCase();
     } else if (key instanceof Uint8Array) {
       normalized[i] = bytesToHex(assertBytes(key, `trustedPublicKeys[${i}]`));
     } else {

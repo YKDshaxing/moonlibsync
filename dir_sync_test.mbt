@@ -797,4 +797,142 @@ test "dir sync rejects reserved DOS names, file-vs-dir prefix and dir-case colli
     _ => false
   }
   assert_true(agg_rej)
+
+  // 8. 0.7.3 red-team: unpaired UTF-16 surrogates rejected cleanly (no abort/U+FFFD corruption)
+  let bad_path = b"a\x00\x00\xd8b\x00".to_unchecked_string()
+  let bad_pat = b"\x00\xd8".to_unchecked_string()
+  let sur_path_rej = try {
+    let _ = @moonlibsync.create_dir_snapshot(
+      [{ path: bad_path, digest: d1, }],
+      d,
+    )
+    false
+  } catch {
+    @moonlibsync.ManifestError::InvalidField("path") => true
+    _ => false
+  }
+  assert_true(sur_path_rej)
+  let sur_pat_rej = try {
+    let _ = @moonlibsync.match_dir_exclude("a", bad_pat)
+    false
+  } catch {
+    @moonlibsync.ManifestError::Core(
+      @moonlibsync.SyncError::InvalidOptions("exclude"),
+    ) => true
+    _ => false
+  }
+  assert_true(sur_pat_rej)
+
+  // 9. 0.7.3 red-team: cross-tree file-vs-dir ASCII case collisions rejected across all 4 validators
+  let snap_app_file = @moonlibsync.create_dir_snapshot(
+    [{ path: "App", digest: d1, }],
+    d,
+  )
+  let snap_app_dir = @moonlibsync.create_dir_snapshot(
+    [{ path: "app/run.sh", digest: d2, }],
+    d,
+  )
+  for pair in [(snap_app_file, snap_app_dir), (snap_app_dir, snap_app_file)] {
+    let plan_rej = try {
+      let _ = @moonlibsync.plan_dir_sync(pair.0, pair.1, d)
+      false
+    } catch {
+      @moonlibsync.ManifestError::InvalidField("path_collision") => true
+      _ => false
+    }
+    assert_true(plan_rej)
+    let verify_rej = try {
+      let _ = @moonlibsync.verify_dir_snapshot(pair.0, pair.1, d)
+      false
+    } catch {
+      @moonlibsync.ManifestError::InvalidField("path_collision") => true
+      _ => false
+    }
+    assert_true(verify_rej)
+  }
+  let bundle_fvd_rej = try {
+    let _ = @moonlibsync.create_dir_bundle_manifest(
+      [
+        { path: "App", action: Delete(d1), },
+        { path: "app/run.sh", action: AddFull("payloads/000000.full", d2), },
+      ],
+      d,
+      fl,
+    )
+    false
+  } catch {
+    @moonlibsync.ManifestError::InvalidField("path_collision") => true
+    _ => false
+  }
+  assert_true(bundle_fvd_rej)
+
+  // 10. 0.7.3 red-team: forged CopyFromBasis in DirSyncPlan & case-colliding source_path in bundle rejected
+  let forged_missing_src = try {
+    let _ = @moonlibsync.encode_dir_plan(
+      {
+        actions: [
+          {
+            path: "c.txt",
+            kind: CopyFromBasis("ghost.txt"),
+            basis: None,
+            target: Some(d2),
+          },
+        ],
+        unchanged_count: 0L,
+        add_count: 0L,
+        update_count: 0L,
+        delete_count: 0L,
+        copy_from_basis_count: 1L,
+        transfer_upper_bound_bytes: 0L,
+      },
+      d,
+    )
+    false
+  } catch {
+    @moonlibsync.ManifestError::InvalidField("source_path") => true
+    _ => false
+  }
+  assert_true(forged_missing_src)
+  let forged_bad_digest = try {
+    let _ = @moonlibsync.encode_dir_plan(
+      {
+        actions: [
+          { path: "a.txt", kind: Unchanged, basis: Some(d1), target: Some(d1), },
+          {
+            path: "b.txt",
+            kind: CopyFromBasis("a.txt"),
+            basis: None,
+            target: Some(d2),
+          },
+        ],
+        unchanged_count: 1L,
+        add_count: 0L,
+        update_count: 0L,
+        delete_count: 0L,
+        copy_from_basis_count: 1L,
+        transfer_upper_bound_bytes: 0L,
+      },
+      d,
+    )
+    false
+  } catch {
+    @moonlibsync.ManifestError::BindingMismatch("copy_digest") => true
+    _ => false
+  }
+  assert_true(forged_bad_digest)
+  let bundle_src_case_rej = try {
+    let _ = @moonlibsync.create_dir_bundle_manifest(
+      [
+        { path: "dir/old.bin", action: Delete(d1), },
+        { path: "new.bin", action: CopyFromBasis("DIR/old.bin", d1), },
+      ],
+      d,
+      fl,
+    )
+    false
+  } catch {
+    @moonlibsync.ManifestError::InvalidField("path_collision") => true
+    _ => false
+  }
+  assert_true(bundle_src_case_rej)
 }

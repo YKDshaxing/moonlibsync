@@ -8,8 +8,8 @@ from release_version import metadata,consumer_metadata,MODULE,VERSION,ARCHIVE
 class VersionWiring(unittest.TestCase):
     def test_dynamic_metadata_not_previous_release(self):
         with tempfile.TemporaryDirectory() as t:
-            p=Path(t);(p/'moon.mod').write_text('name = "YKDshaxing/moonlibsync"\nversion = "0.7.3"\n',encoding='utf8')
-            self.assertEqual(metadata(p),(MODULE,'0.7.3'))
+            p=Path(t);(p/'moon.mod').write_text('name = "YKDshaxing/moonlibsync"\nversion = "0.7.4"\n',encoding='utf8')
+            self.assertEqual(metadata(p),(MODULE,'0.7.4'))
     def test_wrong_namespace_and_ambiguous_version_rejected(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)
@@ -35,6 +35,7 @@ class VersionWiring(unittest.TestCase):
             '_build/release-0.6.1','_build/release-0.6.1/nested',
             '_build/release-0.7.0','_build/release-0.7.0/nested',
             '_build/release-0.7.1','_build/release-0.7.1/nested',
+            '_build/release-0.7.2','_build/release-0.7.2/nested',
         ]:
             env=dict(os.environ,MOONLIBSYNC_RELEASE_DIR=relative)
             result=subprocess.run([sys.executable,'-c',"import sys;sys.path.insert(0,'scripts');import release_check"],cwd=root,env=env,capture_output=True,text=True)

@@ -266,7 +266,7 @@ fn validate_content_range(
   let trimmed = trim_http_ows(header_val)
   let end = start + length - 1L
   let expected_prefix = "bytes \{start}-\{end}/"
-  guard trimmed.has_prefix(expected_prefix) else {
+  guard dir_ascii_lower(trimmed).has_prefix(expected_prefix) else {
     raise FileFailure(
       "fetch-sync Content-Range mismatch: expected prefix '" +
       expected_prefix +
@@ -335,6 +335,23 @@ async fn http_read_bounded(
 }
 
 ///|
+fn normalize_initial_http_url(url : String) -> String raise CliError {
+  validate_redirect_http_url(strip_url_fragment(url))
+}
+
+///|
+fn identity_extra_headers(
+  extra_headers : Map[@http.CaseInsensitiveString, String],
+) -> Map[@http.CaseInsensitiveString, String] {
+  let out : Map[@http.CaseInsensitiveString, String] = Map([])
+  for k, v in extra_headers {
+    out[k] = v
+  }
+  out[@http.CaseInsensitiveString("Accept-Encoding")] = "identity"
+  out
+}
+
+///|
 async fn http_get_bounded(
   client : @http.Client,
   url : String,
@@ -342,11 +359,14 @@ async fn http_get_bounded(
   max_200_bytes : Int64,
   max_206_bytes : Int64,
   context : String,
-) -> (@http.ResponseHeader, Bytes) {
+) -> (@http.ResponseHeader, Bytes, Int64) {
+  let req_headers = identity_extra_headers(extra_headers)
   let mut cur_url = url
+  let mut requests = 0L
   for _hop in 0..<=fetch_sync_max_redirects {
+    requests = requests + 1L
     let outcome = @async.with_timeout(fetch_sync_http_timeout_ms, async fn() {
-      let (resp, conn) = client.get_stream(cur_url, extra_headers~)
+      let (resp, conn) = client.get_stream(cur_url, extra_headers=req_headers)
       defer conn.close()
       if is_http_redirect(resp.code) {
         match resp.headers.get(@http.CaseInsensitiveString("Location")) {
@@ -370,7 +390,7 @@ async fn http_get_bounded(
     })
     match outcome.0 {
       Some(next_url) => cur_url = next_url
-      None => return (outcome.1, outcome.2)
+      None => return (outcome.1, outcome.2, requests)
     }
   }
   raise FileFailure(context + " exceeded maximum HTTP redirects (5)")
@@ -382,11 +402,18 @@ async fn http_head_target_length(
   url : String,
   explicit_len : Int64?,
   max_target_bytes : Int64,
-) -> (Int64, String) {
+) -> (Int64, String, Int64) {
+  let head_headers = identity_extra_headers(Map([]))
   let mut cur_url = url
+  let mut requests = 0L
   for _hop in 0..<=fetch_sync_max_redirects {
+    requests = requests + 1L
     let outcome = @async.with_timeout(fetch_sync_http_timeout_ms, async fn() {
-      let conn = client.request_stream(@http.RequestMethod::Head, cur_url)
+      let conn = client.request_stream(
+        @http.RequestMethod::Head,
+        cur_url,
+        extra_headers=head_headers,
+      )
       defer conn.close()
       let resp = conn.end_request()
       if is_http_redirect(resp.code) {
@@ -450,7 +477,7 @@ async fn http_head_target_length(
     })
     match outcome.0 {
       Some(next_url) => cur_url = next_url
-      None => return (outcome.1, cur_url)
+      None => return (outcome.1, cur_url, requests)
     }
   }
   raise FileFailure("fetch-sync HEAD exceeded maximum HTTP redirects (5)")
@@ -516,15 +543,13 @@ async fn execute_fetch_sync(
     limits.validate()
     let output = prepare_output(output_path)
     let verifier = load_attached_verifier(plan)
-    let url = plan.inputs[0]
+    let url = normalize_initial_http_url(plan.inputs[0])
     let basis_path = match plan.basis_path {
       Some(p) => p
       None => raise Usage("fetch-sync requires --basis OLD")
     }
     let basis_bytes = bounded_read(basis_path, limits.max_old_bytes)
-    let client = @http.Client::Client(
-      headers=Map([(@http.CaseInsensitiveString("Accept-Encoding"), "identity")]),
-    )
+    let client = @http.Client::Client()
     defer client.close()
     let mut http_requests = 0L
 
@@ -532,15 +557,16 @@ async fn execute_fetch_sync(
     let target_sig = match (plan.sig_file, plan.sig_url) {
       (Some(sf), None) => bounded_read(sf, limits.max_signature_bytes)
       (None, Some(surl)) => {
-        http_requests = http_requests + 1L
-        let (resp, body) = http_get_bounded(
+        let norm_surl = normalize_initial_http_url(surl)
+        let (resp, body, reqs) = http_get_bounded(
           client,
-          surl,
+          norm_surl,
           Map([]),
           limits.max_signature_bytes,
           0L,
           "fetch-sync --sig-url",
         )
+        http_requests = http_requests + reqs
         guard resp.code == 200 else {
           raise FileFailure(
             "fetch-sync --sig-url failed with HTTP status \{resp.code}",
@@ -557,13 +583,13 @@ async fn execute_fetch_sync(
     } else {
       limits.max_output_bytes
     }
-    http_requests = http_requests + 1L
-    let (target_length, resolved_url) = http_head_target_length(
+    let (target_length, resolved_url, head_reqs) = http_head_target_length(
       client,
       url,
       plan.target_length,
       max_target_bytes,
     )
+    http_requests = http_requests + head_reqs
 
     // Step 3: Plan range fetch.
     let range_plan = @lib.plan_range_fetch(
@@ -588,8 +614,7 @@ async fn execute_fetch_sync(
         }
         None => {
           let range_spec = r.http_range_spec()
-          http_requests = http_requests + 1L
-          let (resp, body) = http_get_bounded(
+          let (resp, body, get_reqs) = http_get_bounded(
             client,
             resolved_url,
             Map([(@http.CaseInsensitiveString("Range"), range_spec)]),
@@ -597,6 +622,7 @@ async fn execute_fetch_sync(
             r.length,
             "fetch-sync range " + range_spec,
           )
+          http_requests = http_requests + get_reqs
           if resp.code == 206 {
             match
               resp.headers.get(@http.CaseInsensitiveString("Content-Range")) {
